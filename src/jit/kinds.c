@@ -650,9 +650,12 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
     }
     case FREYA_OPCODE_VOID:
         if (infer->inline_check != NULL &&
-            infer->inline_check[offset] == 6) {
-            /* Nested splice exit depth decrement: the
-               result stays on the stack, no slot changes. */
+            (infer->inline_check[offset] == 6 ||
+             infer->inline_check[offset] == 11)) {
+            /* Nested splice exit depth decrement, or the
+               finalizer drain check after a map or and_then
+               splice: the result stays on the stack, no
+               slot changes. */
             return 1;
         }
         return general_push(infer, state, depth,
@@ -1021,6 +1024,20 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
     }
     case FREYA_OPCODE_CALL_CORE_METHOD: {
         uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+        if (infer->inline_check != NULL &&
+            infer->inline_check[offset] == 10) {
+            /* Map or and_then splice entry: the receiver
+               and callback operands stay for the generated
+               stores into the scratch locals, and the
+               generated branch, call, and wrap that follow
+               carry the result kind. A guard miss takes
+               the shared core-method helper and lands past
+               the sequence with the enumeration result a
+               map builds on either path, or the value an
+               and_then returns, which the generated paths
+               join at no stronger than conflict. */
+            return 1;
+        }
         if (argc == 0 || *depth < argc) {
             return 0;
         }

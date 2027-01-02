@@ -715,6 +715,49 @@ static void emit_store_top_x9(Gen *gen) {
 
 static size_t emit_sort_guard_active_cbnz(Gen *gen);
 
+/* Map or and_then splice entry at a flagged
+   CALL_CORE_METHOD, mirroring emit_core_map_entry in
+   general.c: fall through into the generated variant
+   branch only with no finalizer queued, no sort
+   comparator guard active, an enumeration receiver, and
+   a function callback; every other shape takes the
+   shared core-method helper with the operands untouched
+   and lands past the generated sequence. */
+static void emit_core_map_entry(Gen *gen, const FreyaChunk *chunk,
+                                size_t offset, size_t locals,
+                                long depth,
+                                const FreyaJitInlined *inlined) {
+    const FreyaJitInlineSite *site = &inlined->sites[offset];
+    uint16_t method = freya_jit_read_u16(chunk, offset + 1);
+    uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+    uint16_t writeback = freya_jit_read_u16(chunk, offset + 5);
+    uint16_t aux = freya_jit_read_u16(chunk, offset + 7);
+    size_t miss[4];
+    size_t done;
+    size_t i;
+    freya_a64_ldr(gen, 9, CTX, 56); /* finalizers pointer */
+    freya_a64_ldr(gen, 10, 9, 0);
+    miss[0] = freya_a64_cbnz(gen, 10);
+    miss[1] = emit_sort_guard_active_cbnz(gen);
+    freya_a64_ldur_w(gen, 10, TOP, -64); /* receiver kind */
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ENUM);
+    miss[2] = freya_a64_b_cond(gen, FREYA_A64_NE);
+    freya_a64_ldur_w(gen, 10, TOP, -32); /* callback kind */
+    freya_a64_cmp_imm(gen, 10, FREYA_TYPE_FUNCTION);
+    miss[3] = freya_a64_b_cond(gen, FREYA_A64_NE);
+    done = freya_a64_b_local(gen);
+    for (i = 0; i < 4; i++) {
+        freya_a64_patch_here(gen, miss[i]);
+    }
+    emit_helper_call(
+        gen, (uintptr_t)&freya_jit_op_core_method,
+        (uint64_t)method | ((uint64_t)argc << 16) |
+            ((uint64_t)writeback << 32) | ((uint64_t)aux << 48),
+        offset, locals, depth);
+    freya_a64_b_to(gen, site->end_offset);
+    freya_a64_patch_here(gen, done);
+}
+
 /* Snapshot-retain the heap fields of a borrowed concrete
    self into the inline locals right after the self slot,
    mirroring emit_borrow_snapshots in general.c. Clobbers
@@ -3673,6 +3716,20 @@ FreyaJitCode *freya_jit_compile_general(
                 freya_a64_str(&gen, 10, 9, 0);
                 break;
             }
+            if (inlined != NULL &&
+                inlined->inline_check[offset] == 11) {
+                /* Map or and_then splice join finalizer
+                   drain check, mirroring general.c. */
+                size_t skip_drain;
+                freya_a64_ldr(&gen, 9, CTX, 56);
+                freya_a64_ldr(&gen, 10, 9, 0);
+                skip_drain = freya_a64_cbz(&gen, 10);
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_drain, 0,
+                    offset, locals, depth);
+                freya_a64_patch_here(&gen, skip_drain);
+                break;
+            }
             emit_push_scalar(&gen, FREYA_TYPE_VOID, 0);
             break;
         case FREYA_OPCODE_TRUE:
@@ -4307,7 +4364,11 @@ FreyaJitCode *freya_jit_compile_general(
             }
             break;
         case FREYA_OPCODE_CALL_CORE_METHOD:
-            if (!emit_collection_probe_inline(
+            if (inlined != NULL &&
+                inlined->inline_check[offset] == 10) {
+                emit_core_map_entry(&gen, chunk, offset, locals,
+                                    depth, inlined);
+            } else if (!emit_collection_probe_inline(
                     &gen, program, chunk, offset, locals, depth,
                     (int)freya_jit_read_u16(chunk, offset + 1)) &&
                 !emit_collection_cold_inline(

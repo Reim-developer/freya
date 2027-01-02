@@ -2154,8 +2154,10 @@ static void prov_name_candidate(int32_t **arrays, size_t ip,
 
 /* One provenance simulation over a function chunk. When
    candidates is non-NULL it receives the candidate closure
-   callees per CALL_VALUE offset and the candidate trait
-   methods per CALL_DYNAMIC offset, or -1. When
+   callees per CALL_VALUE offset, the candidate callbacks
+   per Maybe and Result map and and_then core-method
+   offset, and the candidate trait methods per
+   CALL_DYNAMIC offset, or -1. When
    return_entries is non-NULL it receives the first
    informative RETURN entries in program order. */
 static void provenance_scan(Provenance *provenance,
@@ -2628,24 +2630,52 @@ static void provenance_scan(Provenance *provenance,
                 break;
             case FREYA_CORE_OPTION_MAP:
             case FREYA_CORE_RESULT_MAP:
-                if (argc >= 2) {
-                    prov_collect_callback_payload(
-                        provenance, collect, receiver, arg,
-                        nesting + 1);
-                }
-                pushed = prov_map_and_then_entry(
-                    provenance, receiver, arg, 0, nesting + 1);
-                break;
             case FREYA_CORE_OPTION_AND_THEN:
-            case FREYA_CORE_RESULT_AND_THEN:
+            case FREYA_CORE_RESULT_AND_THEN: {
+                int and_then =
+                    method == FREYA_CORE_OPTION_AND_THEN ||
+                    method == FREYA_CORE_RESULT_AND_THEN;
                 if (argc >= 2) {
+                    if (candidates != NULL) {
+                        /* Name the callback candidates at
+                           the core-method offset, the same
+                           way a CALL_VALUE operand names
+                           its callees: the inline transform
+                           rewrites a present receiver into
+                           a guarded call of the callback on
+                           the payload, and the guard, not
+                           this naming, decides whether the
+                           spliced body runs. An absent
+                           receiver never reaches that call,
+                           and a callback no filling named
+                           guard-misses into the shared
+                           CALL_VALUE helper. */
+                        ProvSet set = provenance_resolve_set(
+                            provenance, arg, nesting + 1);
+                        int32_t seen
+                            [FREYA_JIT_INLINE_MAX_CANDIDATES];
+                        size_t seen_count = 0;
+                        size_t at;
+                        for (at = 0; at < set.count; at++) {
+                            int32_t named =
+                                !set.entries[at].dynamic &&
+                                        set.entries[at].prov >= 0
+                                    ? set.entries[at].prov
+                                    : -1;
+                            prov_name_candidate(
+                                candidates->closure, ip, named,
+                                seen, &seen_count);
+                        }
+                    }
                     prov_collect_callback_payload(
                         provenance, collect, receiver, arg,
                         nesting + 1);
                 }
                 pushed = prov_map_and_then_entry(
-                    provenance, receiver, arg, 1, nesting + 1);
+                    provenance, receiver, arg, and_then,
+                    nesting + 1);
                 break;
+            }
             case FREYA_CORE_CONTAINER_CLONE:
             case FREYA_CORE_CONTAINER_SHARE:
                 pushed = receiver;

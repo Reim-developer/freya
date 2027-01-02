@@ -22,7 +22,30 @@
    guards; provenance (provenance.c) only names candidates, and a guard
    miss takes the next candidate or the shared helper with the operand
    stack untouched. A mutable-self dynamic splice with a narrow-leaf
-   body borrows the concrete self under the dynamic_borrow_leaf proof. */
+   body borrows the concrete self under the dynamic_borrow_leaf proof.
+   A Maybe or Result map or and_then core method rewrites in the
+   same transform: the flagged entry (inline_check 10) falls through
+   only with no finalizer queued, no sort comparator guard active,
+   an enumeration receiver, and a function callback, and every other
+   shape takes the shared core-method helper with the operands
+   untouched. The generated sequence stores receiver and callback in
+   two scratch inline locals, branches on the borrowed variant tag
+   (zero present, nonzero absent), calls the callback on the
+   retained payload through the guarded closure splice binding past
+   the scratch pair (or the shared CALL_VALUE helper when no
+   candidate splices), wraps a map result in variant zero, returns
+   an and_then result bare, builds the absent value without calling
+   the callback, releases receiver before callback, and drains
+   queued finalizers at the join (inline_check 11). The tag and
+   payload path walks root at the scratch receiver the entry proved
+   an enumeration and no generated instruction or callback local can
+   mutate, so their helper fallback is unreachable. An absent
+   receiver makes no call and takes no depth check; a present one
+   takes the generated call guard, depth check, and helper at the
+   core-method span. A defer-carrying callback is never a candidate
+   and runs in its own frame; a callee whose only core methods are
+   this shape splices as its own transform, an unrewritten site
+   keeping the shared helper, sound with no writeback slot. */
 
 /* A match over a few enumeration variants compiles past
    100 bytecode bytes, so the callee budget covers that
@@ -163,6 +186,255 @@ static void builder_free(Builder *builder) {
     free(builder->sites);
     free(builder->caller_insn);
     memset(builder, 0, sizeof *builder);
+}
+
+/* The Maybe and Result map and and_then core methods, the
+   one core-method shape the transform rewrites (see the
+   header). Every other core method keeps the shared
+   helper, and a callee containing one stays unspliced. */
+static int core_map_method(uint16_t method) {
+    return method == FREYA_CORE_OPTION_MAP ||
+           method == FREYA_CORE_OPTION_AND_THEN ||
+           method == FREYA_CORE_RESULT_MAP ||
+           method == FREYA_CORE_RESULT_AND_THEN;
+}
+
+/* Whether the core-method instruction at ip is the exact
+   shape the rewrite proves: a map or and_then of two
+   operands, no writeback slot, a result enumeration aux
+   inside the program, a proven operand depth covering the
+   receiver and callback, and scratch slots the generated
+   local operands can name. Any other shape copies through
+   to the shared helper unchanged. */
+static int core_map_site(const FreyaCompiledProgram *program,
+                         const FreyaChunk *chunk, size_t ip,
+                         size_t length, int32_t depth,
+                         size_t caller_max_locals) {
+    return length == 9 && ip + 9 <= chunk->count &&
+           core_map_method(freya_jit_read_u16(chunk, ip + 1)) &&
+           freya_jit_read_u16(chunk, ip + 3) == 2 &&
+           freya_jit_read_u16(chunk, ip + 5) == 0xFFFFu &&
+           freya_jit_read_u16(chunk, ip + 7) <
+               program->enum_count &&
+           depth >= 2 && caller_max_locals + 2 <= 65536;
+}
+
+/* Bytes the generated map or and_then sequence adds
+   around the callback call, charged against the total
+   spliced-byte budget like a spliced body: the flagged
+   entry, the scratch stores, the tag branch, the present
+   loads, the wrap, the absent construction, the scratch
+   releases, and the drain check total under this bound
+   on every method. */
+#define FREYA_JIT_CORE_MAP_SEQUENCE_BYTES 96
+
+typedef struct {
+    size_t entry_offset;
+    size_t absent_jump;
+    uint16_t method;
+    uint16_t aux;
+    size_t scratch;
+    int32_t depth;
+} CoreMapSite;
+
+static int core_map_emit(Builder *builder, const uint8_t *bytes,
+                         size_t count, size_t function_index,
+                         size_t ip, int32_t depth) {
+    return builder_emit(builder, bytes, count,
+                        (uint32_t)function_index, (uint32_t)ip,
+                        depth);
+}
+
+static void core_map_put_u16(uint8_t *bytes, size_t at,
+                             uint16_t value) {
+    bytes[at] = (uint8_t)(value & 0xff);
+    bytes[at + 1] = (uint8_t)(value >> 8);
+}
+
+/* The generated sequence before the callback call: the
+   flagged entry, the receiver and callback stored into
+   the scratch inline locals (receiver at scratch,
+   callback at scratch + 1, the callback splice binding
+   past both), the borrowed variant tag branch, and the
+   present path's callback copy and retained payload
+   loads, leaving the operand stack exactly as a
+   CALL_VALUE of one argument expects it. The tag is the
+   variant index, so NOT over its payload word is true
+   exactly for the present variant zero and false for
+   every absent variant; no constant is invented for the
+   comparison, because a transformed constant would not
+   outlive the compilation the way the program-owned
+   originals the emitters bake do. */
+static int core_map_prefix(Builder *builder,
+                           const FreyaChunk *chunk, size_t ip,
+                           size_t length, size_t function_index,
+                           int32_t depth, size_t scratch,
+                           CoreMapSite *site) {
+    int32_t below = depth - 2;
+    uint8_t bytes[9];
+    site->method = freya_jit_read_u16(chunk, ip + 1);
+    site->aux = freya_jit_read_u16(chunk, ip + 7);
+    site->scratch = scratch;
+    site->depth = depth;
+    site->entry_offset = builder->count;
+    if (!core_map_emit(builder, chunk->code + ip, length,
+                       function_index, ip, depth)) {
+        return 0;
+    }
+    builder->caller_insn[site->entry_offset] = 1;
+    builder->inline_check[site->entry_offset] = 10;
+    builder->sites[site->entry_offset].base = (uint32_t)scratch;
+    bytes[0] = (uint8_t)FREYA_OPCODE_STORE_LOCAL;
+    core_map_put_u16(bytes, 1, (uint16_t)(scratch + 1));
+    if (!core_map_emit(builder, bytes, 3, function_index, ip,
+                       depth)) {
+        return 0;
+    }
+    core_map_put_u16(bytes, 1, (uint16_t)scratch);
+    if (!core_map_emit(builder, bytes, 3, function_index, ip,
+                       depth - 1)) {
+        return 0;
+    }
+    bytes[0] = (uint8_t)FREYA_OPCODE_ENUM_TAG_PATH;
+    core_map_put_u16(bytes, 1, (uint16_t)scratch);
+    core_map_put_u16(bytes, 3, 0);
+    if (!core_map_emit(builder, bytes, 5, function_index, ip,
+                       below)) {
+        return 0;
+    }
+    bytes[0] = (uint8_t)FREYA_OPCODE_NOT;
+    if (!core_map_emit(builder, bytes, 1, function_index, ip,
+                       below + 1)) {
+        return 0;
+    }
+    bytes[0] = (uint8_t)FREYA_OPCODE_JUMP_IF_FALSE;
+    memset(bytes + 1, 0, 4);
+    site->absent_jump = builder->count;
+    if (!core_map_emit(builder, bytes, 5, function_index, ip,
+                       below + 1)) {
+        return 0;
+    }
+    bytes[0] = (uint8_t)FREYA_OPCODE_LOAD_LOCAL;
+    core_map_put_u16(bytes, 1, (uint16_t)(scratch + 1));
+    if (!core_map_emit(builder, bytes, 3, function_index, ip,
+                       below)) {
+        return 0;
+    }
+    bytes[0] = (uint8_t)FREYA_OPCODE_LOAD_PATH;
+    core_map_put_u16(bytes, 1, (uint16_t)scratch);
+    core_map_put_u16(bytes, 3, 1);
+    bytes[5] = 2; /* enumeration payload step */
+    core_map_put_u16(bytes, 6, 0);
+    return core_map_emit(builder, bytes, 8, function_index, ip,
+                         below + 1);
+}
+
+/* The generated sequence after the callback call, whose
+   result stands on the operand stack: the map wrap, the
+   receiver and callback scratch releases in the core
+   method's argument order, the absent construction the
+   branch lands on, its releases in the same order, and
+   the finalizer drain check both paths join at. The
+   entry site end offset lands just past the drain check,
+   where a guard-miss helper result joins, the helper
+   having drained already. */
+static int core_map_suffix(Builder *builder, size_t function_index,
+                           size_t ip, const CoreMapSite *site) {
+    int32_t below = site->depth - 2;
+    int map = site->method == FREYA_CORE_OPTION_MAP ||
+              site->method == FREYA_CORE_RESULT_MAP;
+    uint8_t bytes[9];
+    size_t jump;
+    size_t absent;
+    int32_t rel;
+    if (map) {
+        bytes[0] = (uint8_t)FREYA_OPCODE_BUILD_ENUM;
+        core_map_put_u16(bytes, 1, site->aux);
+        core_map_put_u16(bytes, 3, 0);
+        if (!core_map_emit(builder, bytes, 5, function_index, ip,
+                           below + 1)) {
+            return 0;
+        }
+    }
+    bytes[0] = (uint8_t)FREYA_OPCODE_RELEASE_LOCAL;
+    core_map_put_u16(bytes, 1, (uint16_t)site->scratch);
+    if (!core_map_emit(builder, bytes, 3, function_index, ip,
+                       below + 1)) {
+        return 0;
+    }
+    core_map_put_u16(bytes, 1, (uint16_t)(site->scratch + 1));
+    if (!core_map_emit(builder, bytes, 3, function_index, ip,
+                       below + 1)) {
+        return 0;
+    }
+    bytes[0] = (uint8_t)FREYA_OPCODE_JUMP;
+    memset(bytes + 1, 0, 4);
+    jump = builder->count;
+    if (!core_map_emit(builder, bytes, 5, function_index, ip,
+                       below + 1)) {
+        return 0;
+    }
+    absent = builder->count;
+    rel = (int32_t)(absent - (site->absent_jump + 5));
+    memcpy(builder->code + site->absent_jump + 1, &rel, 4);
+    if (site->method == FREYA_CORE_OPTION_MAP) {
+        bytes[0] = (uint8_t)FREYA_OPCODE_VOID;
+        if (!core_map_emit(builder, bytes, 1, function_index, ip,
+                           below)) {
+            return 0;
+        }
+    } else if (site->method == FREYA_CORE_RESULT_MAP) {
+        bytes[0] = (uint8_t)FREYA_OPCODE_LOAD_PATH;
+        core_map_put_u16(bytes, 1, (uint16_t)site->scratch);
+        core_map_put_u16(bytes, 3, 1);
+        bytes[5] = 2; /* enumeration payload step */
+        core_map_put_u16(bytes, 6, 0);
+        if (!core_map_emit(builder, bytes, 8, function_index, ip,
+                           below)) {
+            return 0;
+        }
+    } else {
+        bytes[0] = (uint8_t)FREYA_OPCODE_TAKE_LOCAL;
+        core_map_put_u16(bytes, 1, (uint16_t)site->scratch);
+        if (!core_map_emit(builder, bytes, 3, function_index, ip,
+                           below)) {
+            return 0;
+        }
+    }
+    if (map) {
+        bytes[0] = (uint8_t)FREYA_OPCODE_BUILD_ENUM;
+        core_map_put_u16(bytes, 1, site->aux);
+        core_map_put_u16(bytes, 3, 1);
+        if (!core_map_emit(builder, bytes, 5, function_index, ip,
+                           below + 1)) {
+            return 0;
+        }
+    }
+    bytes[0] = (uint8_t)FREYA_OPCODE_RELEASE_LOCAL;
+    core_map_put_u16(bytes, 1, (uint16_t)site->scratch);
+    if (!core_map_emit(builder, bytes, 3, function_index, ip,
+                       below + 1)) {
+        return 0;
+    }
+    core_map_put_u16(bytes, 1, (uint16_t)(site->scratch + 1));
+    if (!core_map_emit(builder, bytes, 3, function_index, ip,
+                       below + 1)) {
+        return 0;
+    }
+    rel = (int32_t)(builder->count - (jump + 5));
+    memcpy(builder->code + jump + 1, &rel, 4);
+    bytes[0] = (uint8_t)FREYA_OPCODE_VOID;
+    {
+        size_t drain = builder->count;
+        if (!core_map_emit(builder, bytes, 1, function_index, ip,
+                           below + 1)) {
+            return 0;
+        }
+        builder->inline_check[drain] = 11;
+    }
+    builder->sites[site->entry_offset].end_offset =
+        (uint32_t)builder->count;
+    return 1;
 }
 
 /* Call-like and frame-identity opcodes a general leaf must not
@@ -796,11 +1068,18 @@ static int inline_callees(const FreyaCompiledProgram *program,
    shared depth while the body runs, so the helper enters
    at the spliced callee's depth, its error attribution
    and writeback slot are rebased with the body, and its
-   frame is separate from the inline area. Core method,
-   builtin, and std calls, closure creation, iteration,
-   and suspension keep the callee unspliced, exactly as
-   the leaf rule did: their operands or suspension state
-   name the callee frame itself. */
+   frame is separate from the inline area. A Maybe or
+   Result map or and_then core method of the rewritten
+   shape splices the same way, as its generated branch
+   and callback call or, where the nested transform could
+   not rewrite it, as the shared core-method helper: the
+   shape has no writeback slot naming the callee frame,
+   and its operands stand on the operand stack the splice
+   offsets. Every other core method, builtin, and std
+   calls, closure creation, iteration, and suspension
+   keep the callee unspliced, exactly as the leaf rule
+   did: their operands or suspension state name the
+   callee frame itself. */
 static int callee_plan(const FreyaCompiledProgram *program,
                        size_t callee_index, uint16_t argc,
                        int general, int allow_captures,
@@ -860,7 +1139,16 @@ static int callee_plan(const FreyaCompiledProgram *program,
             if (opcode != FREYA_OPCODE_CALL &&
                 opcode != FREYA_OPCODE_CALL_METHOD &&
                 opcode != FREYA_OPCODE_CALL_VALUE &&
-                opcode != FREYA_OPCODE_CALL_DYNAMIC) {
+                opcode != FREYA_OPCODE_CALL_DYNAMIC &&
+                !(opcode == FREYA_OPCODE_CALL_CORE_METHOD &&
+                  length == 9 &&
+                  ip + 9 <= callee->chunk.count &&
+                  core_map_method(freya_jit_read_u16(
+                      &callee->chunk, ip + 1)) &&
+                  freya_jit_read_u16(&callee->chunk, ip + 3) ==
+                      2 &&
+                  freya_jit_read_u16(&callee->chunk, ip + 5) ==
+                      0xFFFFu)) {
                 spliceable = 0;
             }
         }
@@ -1109,6 +1397,22 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     splice_sites_total++;
                 } else if (
                     scan + scan_length < chunk->count &&
+                    scan_opcode == FREYA_OPCODE_CALL_CORE_METHOD &&
+                    core_map_site(program, chunk, scan,
+                                  scan_length, scan_depth,
+                                  caller->max_locals)) {
+                    /* A rewritten map or and_then site
+                       shares the budget whether or not a
+                       callback candidate splices behind
+                       its branch; it is a guarded site
+                       only when provenance named one. */
+                    splice_sites_total++;
+                    if (candidates.closure[0] != NULL &&
+                        candidates.closure[0][scan] >= 0) {
+                        guarded_sites_total++;
+                    }
+                } else if (
+                    scan + scan_length < chunk->count &&
                     ((scan_opcode == FREYA_OPCODE_CALL_VALUE &&
                       candidates.closure[0] != NULL &&
                       candidates.closure[0][scan] >= 0 &&
@@ -1135,6 +1439,9 @@ static int inline_callees(const FreyaCompiledProgram *program,
         if (general && ip + length < chunk->count &&
             (opcode == FREYA_OPCODE_CALL ||
              opcode == FREYA_OPCODE_CALL_METHOD ||
+             (opcode == FREYA_OPCODE_CALL_CORE_METHOD &&
+              core_map_site(program, chunk, ip, length, depth,
+                            caller->max_locals)) ||
              (opcode == FREYA_OPCODE_CALL_VALUE &&
               candidates.closure[0] != NULL &&
               candidates.closure[0][ip] >= 0 &&
@@ -1145,12 +1452,21 @@ static int inline_callees(const FreyaCompiledProgram *program,
               depth > freya_jit_read_u16(chunk, ip + 3)))) {
             splice_sites_seen++;
             if (opcode == FREYA_OPCODE_CALL_VALUE ||
-                opcode == FREYA_OPCODE_CALL_DYNAMIC) {
+                opcode == FREYA_OPCODE_CALL_DYNAMIC ||
+                (opcode == FREYA_OPCODE_CALL_CORE_METHOD &&
+                 candidates.closure[0] != NULL &&
+                 candidates.closure[0][ip] >= 0)) {
                 guarded_sites_seen++;
             }
         }
         if ((opcode == FREYA_OPCODE_CALL ||
              (opcode == FREYA_OPCODE_CALL_METHOD && general) ||
+             (opcode == FREYA_OPCODE_CALL_CORE_METHOD && general &&
+              core_map_site(program, chunk, ip, length, depth,
+                            caller->max_locals) &&
+              inlined_bytes +
+                      FREYA_JIT_CORE_MAP_SEQUENCE_BYTES <=
+                  FREYA_JIT_INLINE_MAX_TOTAL_BYTES) ||
              (opcode == FREYA_OPCODE_CALL_VALUE && general &&
               candidates.closure[0] != NULL &&
               candidates.closure[0][ip] >= 0 &&
@@ -1161,15 +1477,22 @@ static int inline_callees(const FreyaCompiledProgram *program,
               depth > freya_jit_read_u16(chunk, ip + 3))) &&
             ip + length < chunk->count &&
             inlined_bytes < FREYA_JIT_INLINE_MAX_TOTAL_BYTES) {
+            int is_core_map =
+                opcode == FREYA_OPCODE_CALL_CORE_METHOD;
             int is_closure =
-                opcode == FREYA_OPCODE_CALL_VALUE;
+                opcode == FREYA_OPCODE_CALL_VALUE || is_core_map;
             int is_dynamic =
                 opcode == FREYA_OPCODE_CALL_DYNAMIC;
             int is_guarded = is_closure || is_dynamic;
             int dynamic_mutable =
                 is_dynamic && chunk->code[ip + 5] != 0;
-            uint16_t argc = freya_jit_read_u16(
-                chunk, ip + (is_closure ? 1 : 3));
+            uint16_t argc =
+                is_core_map
+                    ? 1
+                    : freya_jit_read_u16(
+                          chunk, ip + (is_closure ? 1 : 3));
+            CoreMapSite core_map;
+            memset(&core_map, 0, sizeof core_map);
             /* A guarded site splices up to
                FREYA_JIT_INLINE_MAX_CANDIDATES candidates
                behind chained guards, most frequent filling
@@ -1208,7 +1531,9 @@ static int inline_callees(const FreyaCompiledProgram *program,
             size_t emitted = 0;
             size_t site_budget =
                 FREYA_JIT_INLINE_MAX_TOTAL_BYTES - inlined_bytes;
-            size_t site_used = 0;
+            size_t site_used =
+                is_core_map ? FREYA_JIT_CORE_MAP_SEQUENCE_BYTES
+                            : 0;
             if (is_guarded) {
                 size_t remaining = site_budget;
                 size_t guarded_remaining =
@@ -1246,7 +1571,9 @@ static int inline_callees(const FreyaCompiledProgram *program,
             size_t previous_flagged = SIZE_MAX;
             size_t skip_jumps[FREYA_JIT_INLINE_MAX_CANDIDATES];
             size_t skip_count = 0;
-            if (is_guarded) {
+            if (is_guarded &&
+                !(is_core_map &&
+                  candidates.closure[0] == NULL)) {
                 size_t k;
                 for (k = 0;
                      k < FREYA_JIT_INLINE_MAX_CANDIDATES; k++) {
@@ -1268,9 +1595,15 @@ static int inline_callees(const FreyaCompiledProgram *program,
                             named;
                     }
                 }
-            } else {
+            } else if (!is_guarded) {
                 candidate_list[candidate_count++] =
                     freya_jit_read_u16(chunk, ip + 1);
+            }
+            if (is_core_map &&
+                !core_map_prefix(&builder, chunk, ip, length,
+                                 function_index, depth,
+                                 caller->max_locals, &core_map)) {
+                goto fail;
             }
             for (candidate_at = 0; candidate_at < candidate_count;
                  candidate_at++) {
@@ -1297,7 +1630,11 @@ static int inline_callees(const FreyaCompiledProgram *program,
                 const FreyaChunk *callee_chunk =
                     plan.has_nested ? &plan.nested.chunk
                                     : &callee->chunk;
-                size_t base = caller->max_locals;
+                /* A map or and_then callback binds past
+                   the receiver and callback scratch locals,
+                   so its body cannot name them. */
+                size_t base = caller->max_locals +
+                              (is_core_map ? 2 : 0);
                 size_t const_base = constant_count;
                 size_t splice_start;
                 size_t exit_start;
@@ -1413,16 +1750,39 @@ static int inline_callees(const FreyaCompiledProgram *program,
                    only at a direct site; at a closure site
                    the guard, argument and capture binding,
                    and closure release as well, with the
-                   shared helper on a guard miss. */
+                   shared helper on a guard miss. A map or
+                   and_then callback call is generated, not
+                   an original caller instruction: its
+                   bytes are the CALL_VALUE of one argument
+                   the prefix loaded, attributed to the
+                   core-method site, and the flagged entry
+                   before the prefix is the caller
+                   instruction the entry map and jump
+                   relocation key on. */
                 flagged_offset = builder.count;
-                if (!builder_emit(&builder, chunk->code + ip, length,
-                                  (uint32_t)function_index,
-                                  (uint32_t)ip, depth)) {
+                if (is_core_map) {
+                    uint8_t call[3];
+                    call[0] = (uint8_t)FREYA_OPCODE_CALL_VALUE;
+                    call[1] = 1;
+                    call[2] = 0;
+                    if (!builder_emit(
+                            &builder, call, 3,
+                            (uint32_t)function_index,
+                            (uint32_t)ip, depth)) {
+                        free(offset_map);
+                        callee_plan_free(&plan);
+                        goto fail;
+                    }
+                } else if (!builder_emit(
+                               &builder, chunk->code + ip, length,
+                               (uint32_t)function_index,
+                               (uint32_t)ip, depth)) {
                     free(offset_map);
                     callee_plan_free(&plan);
                     goto fail;
                 }
-                builder.caller_insn[flagged_offset] = 1;
+                builder.caller_insn[flagged_offset] =
+                    is_core_map ? 0 : 1;
                 builder.inline_check[flagged_offset] =
                     is_closure ? 2
                                : is_dynamic
@@ -1658,7 +2018,9 @@ static int inline_callees(const FreyaCompiledProgram *program,
                             if (site.candidate >= 0 ||
                                 site.nested ||
                                 plan.nested.inline_check[cip] ==
-                                    5) {
+                                    5 ||
+                                plan.nested.inline_check[cip] ==
+                                    10) {
                                 site.base += (uint32_t)base;
                                 if (site.end_offset != 0) {
                                     site.end_offset =
@@ -1807,11 +2169,14 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     builder.sites[flagged_offset].end_offset =
                         (uint32_t)builder.count;
                 }
-                if (plan.locals + snapshot_count +
+                if ((is_core_map ? 2 : 0) + plan.locals +
+                        snapshot_count +
                         (dynamic_mutable ? 1 : 0) >
                     inline_locals) {
-                    inline_locals = plan.locals + snapshot_count +
-                                    (dynamic_mutable ? 1 : 0);
+                    inline_locals =
+                        (is_core_map ? 2 : 0) + plan.locals +
+                        snapshot_count +
+                        (dynamic_mutable ? 1 : 0);
                 }
                 if (plan.max_stack > argc &&
                     plan.max_stack - argc > inline_stack_extra) {
@@ -1864,6 +2229,43 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     memcpy(builder.code + skip_jumps[k] + 1,
                            &rel, 4);
                 }
+            }
+            if (is_core_map) {
+                /* The skip jumps land here, at the wrap,
+                   exactly where a guard-miss helper result
+                   lands. With no candidate spliced, the
+                   present path calls the callback through
+                   the shared CALL_VALUE helper, which
+                   packages an async or generator callback
+                   and enters a foreign or unknown one
+                   exactly as the core method's synchronous
+                   call did; the branch, wrap, and absent
+                   construction still replace the
+                   core-method helper. */
+                if (emitted == 0) {
+                    uint8_t call[3];
+                    call[0] = (uint8_t)FREYA_OPCODE_CALL_VALUE;
+                    call[1] = 1;
+                    call[2] = 0;
+                    if (!builder_emit(
+                            &builder, call, 3,
+                            (uint32_t)function_index,
+                            (uint32_t)ip, depth)) {
+                        goto fail;
+                    }
+                    sites++;
+                }
+                if (!core_map_suffix(&builder, function_index,
+                                     ip, &core_map)) {
+                    goto fail;
+                }
+                inlined_bytes +=
+                    FREYA_JIT_CORE_MAP_SEQUENCE_BYTES;
+                if (inline_locals < 2) {
+                    inline_locals = 2;
+                }
+                ip += length;
+                continue;
             }
             if (emitted > 0) {
                 ip += length;
