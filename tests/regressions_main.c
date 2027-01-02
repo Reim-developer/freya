@@ -289,6 +289,7 @@ void test_regression_303_entries_cow_slab(void);
 void test_regression_304_multiple_cleanup_splice(void);
 void test_regression_305_tuple_key_clone_slab(void);
 void test_regression_306_cleanup_alloc_elimination(void);
+void test_regression_307_nested_field_slab(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -580,5 +581,6 @@ int main(void) {
     RUN_TEST(test_regression_304_multiple_cleanup_splice);
     RUN_TEST(test_regression_305_tuple_key_clone_slab);
     RUN_TEST(test_regression_306_cleanup_alloc_elimination);
+    RUN_TEST(test_regression_307_nested_field_slab);
     return UNITY_END();
 }
