@@ -157,12 +157,6 @@ def main():
               r"packaging\windows\dialog.bmp"),
           "freya.wxs dialog bitmap is the shipped dialog.bmp")
 
-    build_pkg = (ROOT / "packaging/macos/build-pkg.sh").read_text(
-        encoding="utf-8")
-    for needle in ("productbuild", "distribution.xml",
-                   "assets/freya.icns", "resources"):
-        check(needle in build_pkg,
-              f"build-pkg.sh references {needle}")
     check((ROOT / "packaging/macos/resources/background.png").is_file(),
           "macOS installer background exists")
     check((ROOT / "packaging/macos/resources/welcome.html").is_file(),

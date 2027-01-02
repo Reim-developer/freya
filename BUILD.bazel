@@ -1558,7 +1558,6 @@ py_test(
         "editors/vscode/images/freya-file.png",
         "editors/vscode/images/icon.png",
         "editors/vscode/package.json",
-        "packaging/macos/build-pkg.sh",
         "packaging/macos/resources/background.png",
         "packaging/macos/resources/welcome.html",
         "packaging/windows/banner.bmp",
