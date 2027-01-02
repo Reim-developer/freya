@@ -346,6 +346,7 @@ FreyaValue freya_vm_invoke_general(FreyaVm *vm, size_t index, size_t argc,
     size_t saved_capacity = vm->stack_capacity;
     size_t saved_frames = vm->frame_count;
     size_t saved_depth = vm->call_depth;
+    size_t defer_floor = vm->defer_count;
     const FreyaVmJitCache *cache = &vm->jit_cache[index];
     size_t locals = cache->capacity != 0
                         ? cache->locals
@@ -420,14 +421,39 @@ FreyaValue freya_vm_invoke_general(FreyaVm *vm, size_t index, size_t argc,
         result = frame.result;
     } else {
         size_t owned = (size_t)(frame.sp - frame.slots);
+        FreyaSpan span = freya_span_make(0, 0, 0, 0);
         freya_vm_restore_borrowed_dynamic(frame.slots, owned);
-        /* Reverse order: temporaries, then locals newest
-           first, matching VM unwind. */
-        i = owned;
-        while (i > 0) {
-            i--;
-            freya_value_release(frame.slots[i]);
+        /* A recorded native error becomes the diagnostic
+           before the cleanups run, so they run suppressed
+           under it and a cleanup entering native code does
+           not re-translate it; the span the cleanups are
+           called at is the error site, as the VM unwind
+           names the failing instruction. A helper failure
+           already recorded its diagnostic and names no
+           span here; its cleanups run suppressed either
+           way. The deferred cleanups this frame and its
+           spliced segments registered run against the
+           frame buffer before it is released, in
+           destruction order, and the remaining owned slots
+           release after them. */
+        if (vm->jit_ctx.error_code != FREYA_JIT_OK &&
+            vm->jit_ctx.error_code != FREYA_JIT_ERROR_VM_FAILED) {
+            const FreyaCompiledFunction *error_function =
+                &vm->program
+                     ->functions[vm->jit_ctx.error_function];
+            span = error_function->chunk
+                       .spans[vm->jit_ctx.error_offset];
         }
+        freya_vm_translate_jit_error(vm);
+        vm->stack = frame.slots;
+        vm->stack_capacity = frame.capacity;
+        freya_vm_defer_unwind_frame(vm, defer_floor, owned,
+                                    span);
+        /* A cleanup may have grown the stack buffer; the
+           buffer to pool is the one the VM stack names
+           now, at the indices the records named. */
+        frame.slots = vm->stack;
+        frame.capacity = vm->stack_capacity;
         if (frame.returned) {
             freya_value_release(frame.result);
         }
@@ -511,6 +537,7 @@ static void osr_transfer_general(FreyaVm *vm, size_t index, size_t target) {
     FreyaValue *writeback_value = frame->writeback_value;
     FreyaJitFrame jit_frame;
     FreyaValue result = freya_value_void();
+    size_t defer_floor = vm->defer_count;
     size_t i;
     if (capacity < locals + depth + 64) {
         capacity = locals + depth + 64;
@@ -543,6 +570,34 @@ static void osr_transfer_general(FreyaVm *vm, size_t index, size_t target) {
            saved_stack + base + function->max_locals,
            depth * sizeof *jit_frame.slots);
     jit_frame.sp = jit_frame.slots + locals + depth;
+    /* Deferred cleanups this frame registered on the VM
+       name its locals in the saved buffer; rebase them
+       into the transferred frame, slot for slot, with the
+       operand base at the transferred locals end. Records
+       of caller frames keep naming the saved buffer and
+       run on the outer unwind, after this frame. */
+    {
+        size_t record = vm->defer_count;
+        while (record > 0 &&
+               vm->defers[record - 1].owner >= saved_frames) {
+            record--;
+        }
+        defer_floor = record;
+        for (i = defer_floor; i < vm->defer_count; i++) {
+            FreyaVmDefer *defer = &vm->defers[i];
+            if (defer->watermark != (size_t)-1 &&
+                defer->watermark >= base) {
+                defer->watermark -= base;
+            }
+            if (defer->locals_end != (size_t)-1 &&
+                defer->locals_end >= base) {
+                defer->locals_end -= base;
+            }
+            if (defer->operand_base != (size_t)-1) {
+                defer->operand_base = locals;
+            }
+        }
+    }
     vm->stack = jit_frame.slots;
     vm->stack_count = locals + depth;
     vm->stack_capacity = capacity;
@@ -563,13 +618,24 @@ static void osr_transfer_general(FreyaVm *vm, size_t index, size_t target) {
         result = jit_frame.result;
     } else {
         size_t owned = (size_t)(jit_frame.sp - jit_frame.slots);
+        FreyaSpan span = freya_span_make(0, 0, 0, 0);
         freya_vm_restore_borrowed_dynamic(jit_frame.slots,
                                           owned);
-        i = owned;
-        while (i > 0) {
-            i--;
-            freya_value_release(jit_frame.slots[i]);
+        if (vm->jit_ctx.error_code != FREYA_JIT_OK &&
+            vm->jit_ctx.error_code != FREYA_JIT_ERROR_VM_FAILED) {
+            const FreyaCompiledFunction *error_function =
+                &vm->program
+                     ->functions[vm->jit_ctx.error_function];
+            span = error_function->chunk
+                       .spans[vm->jit_ctx.error_offset];
         }
+        freya_vm_translate_jit_error(vm);
+        vm->stack = jit_frame.slots;
+        vm->stack_capacity = jit_frame.capacity;
+        freya_vm_defer_unwind_frame(vm, defer_floor, owned,
+                                    span);
+        jit_frame.slots = vm->stack;
+        jit_frame.capacity = vm->stack_capacity;
         if (jit_frame.returned) {
             freya_value_release(jit_frame.result);
         }

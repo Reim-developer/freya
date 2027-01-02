@@ -9,17 +9,34 @@
 
 #define FREYA_MAX_CALL_DEPTH 256
 
-/* One deferred cleanup. watermark is the absolute VM stack
-   index of the first local declared after registration, or
-   SIZE_MAX when no local release is interleaved (the REPL
-   session frame, whose locals persist). At block exit the
-   locals at or above the watermark release in reverse order
-   before the closure runs, in local and defer-guard
-   destruction order. Suspended generator/async
-   frames store the watermark relative to their frame base 0. */
+/* One deferred cleanup. watermark is the stack index of
+   the first local declared after registration in the buffer
+   that owns the registering frame segment, or SIZE_MAX when
+   no local release is interleaved (the REPL session frame,
+   whose locals persist). locals_end bounds that segment:
+   the registering function's locals in its frame, or the
+   inline locals a spliced body binds into in a general JIT
+   frame, whose buffer is the VM stack while it runs and
+   whose spliced segments sit past the caller locals.
+   operand_base is the stack index below which operand
+   temporaries belong to an outer segment; on an error
+   unwind the temporaries at or above it release before
+   this cleanup runs, and the ones below it release with
+   the outer cleanup that owns them, exactly as the VM
+   stack order releases them. owner is the VM frame count
+   at registration, so an on-stack replacement transfer can
+   name the records its own frame registered. At block exit
+   the locals in [watermark, locals_end) release in reverse
+   order before the closure runs, in local and defer-guard
+   destruction order. Suspended generator/async frames store
+   the watermark relative to their frame base 0 and rebuild
+   the remaining fields on unpack. */
 typedef struct {
     FreyaValue closure;
     size_t watermark;
+    size_t locals_end;
+    size_t operand_base;
+    size_t owner;
 } FreyaVmDefer;
 
 typedef struct {
@@ -559,6 +576,39 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count);
    during unwind the original failure wins. */
 void freya_vm_defer_run(FreyaVm *vm, size_t count, FreyaSpan span);
 void freya_vm_defer_run_all(FreyaVm *vm);
+/* Registers a cleanup for a general JIT frame segment: the
+   closure is owned, watermark and locals_end name the
+   segment locals in the JIT frame buffer, and operand_base
+   is the stack index the operand temporaries of the segment
+   start at. */
+void freya_vm_defer_push_segment(FreyaVm *vm, FreyaValue closure,
+                                 size_t watermark,
+                                 size_t locals_end,
+                                 size_t operand_base);
+/* Runs the top count cleanups of a general JIT frame
+   segment at a normal block exit: each segment's locals at
+   or above its watermark release before its closure, and
+   the operand stack below and above them (a return value
+   and the operands of the expression the spliced body sits
+   in) stays exactly where native code left it. */
+void freya_vm_defer_run_segment(FreyaVm *vm, size_t count,
+                                FreyaSpan span);
+/* Pops the top cleanup record and moves its closure into
+   the scratch local, for a DEFER_RUN site whose cleanup
+   body the inline transform spliced: the generated
+   sequence already released the watermark locals, and the
+   guarded splice calls the closure from the scratch slot. */
+void freya_vm_defer_discard_to(FreyaVm *vm, size_t scratch);
+/* Error unwind of one general JIT frame: runs the records
+   above floor last-registered first against the frame
+   buffer, releasing each segment's operand temporaries and
+   watermark locals before its closure, then releases every
+   remaining owned slot below owned_top in reverse order.
+   The caller has recorded the failure (or exit) the
+   cleanups run suppressed under. */
+void freya_vm_defer_unwind_frame(FreyaVm *vm, size_t floor,
+                                 size_t owned_top,
+                                 FreyaSpan span);
 /* Packs the active defer records into a heap array of
    closure/watermark pairs for a suspended generator/async
    frame and clears the active stack; unpack installs such an

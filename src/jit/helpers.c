@@ -569,6 +569,50 @@ int freya_jit_op_core_method(FreyaJitContext *context,
     return helper_finish(vm, frame);
 }
 
+/* Deferred cleanups in a general frame. Packed: opcode,
+   watermark or count, segment locals end. The operand
+   stack count native code synchronized names the closure
+   on top for a push, so the segment operand base is the
+   count below it: the temporaries of the expression a
+   spliced body sits in stay below that index and release
+   with the outer segment on an error unwind. */
+int freya_jit_op_defer(FreyaJitContext *context,
+                       FreyaJitFrame *frame, uint64_t packed,
+                       int offset) {
+    FreyaVm *vm = helper_vm(context);
+    FreyaOpcode opcode = (FreyaOpcode)packed_u16(packed, 0);
+    FreyaSpan span = helper_span(vm, frame, offset);
+    if (helper_begin(vm, frame) != 0) {
+        return -1;
+    }
+    if (opcode == FREYA_OPCODE_DEFER_PUSH) {
+        size_t operand_base = vm->stack_count - 1;
+        freya_vm_defer_push_segment(
+            vm, freya_vm_pop(vm), packed_u16(packed, 16),
+            packed_u16(packed, 32), operand_base);
+    } else if (opcode == FREYA_OPCODE_DEFER_RUN) {
+        freya_vm_defer_run_segment(vm, packed_u16(packed, 16),
+                                   span);
+    } else {
+        freya_vm_runtime_error(
+            vm, span, FREYA_DIAG_RUNTIME_INVALID,
+            "invalid bytecode instruction");
+    }
+    return helper_finish(vm, frame);
+}
+
+int freya_jit_op_defer_discard(FreyaJitContext *context,
+                               FreyaJitFrame *frame,
+                               uint64_t packed, int offset) {
+    FreyaVm *vm = helper_vm(context);
+    (void)offset;
+    if (helper_begin(vm, frame) != 0) {
+        return -1;
+    }
+    freya_vm_defer_discard_to(vm, (size_t)packed);
+    return helper_finish(vm, frame);
+}
+
 /* Return: move self back for a variable-self method, move the return
    value into the frame result, and release every local and operand
    temporary below it (the ? early return fires mid-expression).

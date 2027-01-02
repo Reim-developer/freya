@@ -133,16 +133,28 @@ void freya_vm_runtime_error_at(FreyaVm *vm,
 }
 
 static void defer_push(FreyaVm *vm, FreyaValue closure,
-                       size_t watermark) {
+                       size_t watermark, size_t locals_end,
+                       size_t operand_base) {
+    FreyaVmDefer *record;
     if (vm->defer_count == vm->defer_capacity) {
         vm->defer_capacity =
             vm->defer_capacity == 0 ? 8 : vm->defer_capacity * 2;
         vm->defers = (FreyaVmDefer *)freya_vm_xrealloc(
             vm->defers, vm->defer_capacity * sizeof *vm->defers);
     }
-    vm->defers[vm->defer_count].closure = closure;
-    vm->defers[vm->defer_count].watermark = watermark;
-    vm->defer_count++;
+    record = &vm->defers[vm->defer_count++];
+    record->closure = closure;
+    record->watermark = watermark;
+    record->locals_end = locals_end;
+    record->operand_base = operand_base;
+    record->owner = vm->frame_count;
+}
+
+void freya_vm_defer_push_segment(FreyaVm *vm, FreyaValue closure,
+                                 size_t watermark,
+                                 size_t locals_end,
+                                 size_t operand_base) {
+    defer_push(vm, closure, watermark, locals_end, operand_base);
 }
 
 FreyaValue freya_vm_defers_pack(FreyaVm *vm) {
@@ -184,6 +196,16 @@ void freya_vm_defers_unpack_into(FreyaVm *vm, FreyaValue packed,
         vm->defers[i].closure = packed.array->items[i * 2];
         vm->defers[i].watermark =
             (size_t)packed.array->items[i * 2 + 1].integer_value;
+        /* A suspended frame is the sole frame of its buffer
+           at base 0, so its segment is the whole locals area
+           the resumed frame names; the VM run path derives
+           that bound from the frame, and SIZE_MAX keeps the
+           segment paths from releasing past the stack. The
+           owner is the resumed frame count the poll and pull
+           wrappers install before any cleanup can run. */
+        vm->defers[i].locals_end = (size_t)-1;
+        vm->defers[i].operand_base = (size_t)-1;
+        vm->defers[i].owner = 1;
         packed.array->items[i * 2] = freya_value_void();
     }
     vm->defer_count = count;
@@ -386,6 +408,116 @@ void freya_vm_defer_run(FreyaVm *vm, size_t count, FreyaSpan span) {
     if (have_preserved) {
         freya_vm_push(vm, preserved);
     }
+}
+
+/* Releases the owned slots in [begin, end) in reverse
+   order, voiding each before its release so a synchronous
+   collection never sees a stale edge, draining queued
+   finalizers after each release under the batch outcome.
+   The range is capped at the stack count: a record whose
+   segment bound a suspended frame rebuilt as SIZE_MAX
+   releases only slots the buffer still owns. */
+static void defer_release_range(FreyaVm *vm, size_t begin,
+                                size_t end,
+                                CleanupOutcome *outcome) {
+    size_t i;
+    if (end > vm->stack_count) {
+        end = vm->stack_count;
+    }
+    i = end;
+    while (i > begin) {
+        FreyaValue old;
+        i--;
+        old = vm->stack[i];
+        vm->stack[i] = freya_value_void();
+        cleanup_outcome_before(vm, outcome);
+        freya_value_release(old);
+        freya_vm_drain_finalizers(vm);
+        cleanup_outcome_after(vm, outcome);
+    }
+}
+
+void freya_vm_defer_run_segment(FreyaVm *vm, size_t count,
+                                FreyaSpan span) {
+    CleanupOutcome outcome;
+    cleanup_outcome_begin(vm, &outcome);
+    if (count > vm->defer_count) {
+        count = vm->defer_count;
+    }
+    while (count > 0) {
+        FreyaVmDefer record = vm->defers[--vm->defer_count];
+        count--;
+        if (record.watermark != (size_t)-1) {
+            defer_release_range(vm, record.watermark,
+                                record.locals_end, &outcome);
+        }
+        cleanup_outcome_before(vm, &outcome);
+        run_cleanup_closure(vm, record.closure, span);
+        cleanup_outcome_after(vm, &outcome);
+    }
+}
+
+void freya_vm_defer_discard_to(FreyaVm *vm, size_t scratch) {
+    FreyaValue closure = freya_value_void();
+    FreyaValue old;
+    if (vm->defer_count > 0) {
+        closure = vm->defers[--vm->defer_count].closure;
+    }
+    old = vm->stack[scratch];
+    vm->stack[scratch] = closure;
+    freya_value_release(old);
+}
+
+void freya_vm_defer_unwind_frame(FreyaVm *vm, size_t floor,
+                                 size_t owned_top,
+                                 FreyaSpan span) {
+    CleanupOutcome outcome;
+    cleanup_outcome_begin(vm, &outcome);
+    if (owned_top > vm->stack_capacity) {
+        owned_top = vm->stack_capacity;
+    }
+    vm->stack_count = owned_top;
+    while (vm->defer_count > floor) {
+        FreyaVmDefer record = vm->defers[--vm->defer_count];
+        /* Operand temporaries of this segment and of every
+           frame nested inside it sit at or above its
+           operand base; they release before the cleanup,
+           in reverse stack order, and the stack truncates
+           to the base so the cleanup call and the outer
+           records see exactly the operands the outer
+           segment owns. A record rebuilt from a suspended
+           frame names no operand base and releases none
+           here; the remaining-slot release below covers
+           its temporaries after the cleanup, as the saved
+           stack release does. */
+        if (record.operand_base != (size_t)-1 &&
+            record.operand_base < owned_top) {
+            defer_release_range(vm, record.operand_base,
+                                owned_top, &outcome);
+            owned_top = record.operand_base;
+            vm->stack_count = owned_top;
+        }
+        if (record.watermark != (size_t)-1) {
+            defer_release_range(vm, record.watermark,
+                                record.locals_end, &outcome);
+        }
+        cleanup_outcome_before(vm, &outcome);
+        run_cleanup_closure(vm, record.closure, span);
+        cleanup_outcome_after(vm, &outcome);
+        /* The cleanup call restored the stack to the
+           operand base it entered at; a cleanup that
+           itself unwound through a general frame leaves
+           the count there as well. */
+        vm->stack_count = owned_top;
+    }
+    /* Every remaining owned slot releases in reverse order:
+       locals below the innermost watermark, inline locals
+       of segments no cleanup named, and the operands of
+       the outermost segment, whose cleanup is an outer
+       frame's record and runs after this frame is gone,
+       exactly as the VM stack release interleaves them. */
+    defer_release_range(vm, 0, owned_top, &outcome);
+    vm->stack_count = 0;
 }
 
 void freya_vm_defer_run_all(FreyaVm *vm) {
@@ -1470,7 +1602,10 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
                 vm->session_frame && vm->frame_count == 1
                     ? (size_t)-1
                     : frame->base + watermark;
-            defer_push(vm, freya_vm_pop(vm), absolute);
+            size_t locals_end =
+                frame->base + frame->function->max_locals;
+            defer_push(vm, freya_vm_pop(vm), absolute, locals_end,
+                       locals_end);
             break;
         }
         case FREYA_OPCODE_DEFER_RUN:

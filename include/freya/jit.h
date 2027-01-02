@@ -218,6 +218,25 @@ int freya_jit_op_dynamic_writeback(FreyaJitContext *context,
 int freya_jit_op_core_method(FreyaJitContext *context,
                              FreyaJitFrame *frame, uint64_t packed,
                              int offset);
+/* Deferred cleanups. Packed: opcode, then for DEFER_PUSH
+   the segment watermark and segment locals end in the
+   general frame, for DEFER_RUN the cleanup count. The
+   closure operand transfers into the shared defer record;
+   a run releases each segment's watermark locals and calls
+   its closure with the operand stack untouched. */
+int freya_jit_op_defer(FreyaJitContext *context,
+                       FreyaJitFrame *frame, uint64_t packed,
+                       int offset);
+/* Discards the top deferred cleanup record into a scratch
+   local instead of calling it: the inline transform splices
+   the cleanup body at the DEFER_RUN site and calls it
+   through the guarded closure splice from the scratch
+   slot, so no cleanup frame is entered. Packed is the
+   scratch slot. A finalizer drain failure at entry leaves
+   the record registered for the error unwind. */
+int freya_jit_op_defer_discard(FreyaJitContext *context,
+                               FreyaJitFrame *frame,
+                               uint64_t packed, int offset);
 int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
                         uint64_t packed, int offset);
 /* YIELD: packed is the bytecode offset to resume at (the

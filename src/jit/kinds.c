@@ -756,7 +756,32 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
     case FREYA_OPCODE_JUMP_IF_FALSE:
     case FREYA_OPCODE_YIELD:
     case FREYA_OPCODE_RETURN:
+    case FREYA_OPCODE_DEFER_PUSH:
         return general_pop(infer, state, depth, NULL);
+    case FREYA_OPCODE_DEFER_RUN:
+        /* The cleanups release the segment locals at or
+           above their watermarks and may mutate captured
+           cells below them; slot kinds below a watermark
+           are unchanged (a capture cell stays a cell), and
+           the released slots are void. The watermark of a
+           spliced segment sits in the inline area, past
+           the caller locals this state names, so only a
+           watermark inside the caller locals voids a tail
+           of them, and a run of several cleanups voids
+           from the smallest watermark, which this
+           instruction alone does not name: every plain
+           local kind becomes unproven, the sound bound. */
+        {
+            size_t slot;
+            for (slot = 0; slot < infer->function->max_locals;
+                 slot++) {
+                if (state[slot] != FREYA_TYPE_CELL &&
+                    state[slot] != FREYA_TYPE_REFERENCE) {
+                    state[slot] = (uint8_t)FREYA_KIND_CONFLICT;
+                }
+            }
+        }
+        return 1;
     case FREYA_OPCODE_DUP:
         if (*depth <= 0) {
             return 0;
