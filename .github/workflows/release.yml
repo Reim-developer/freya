@@ -1,9 +1,5 @@
 name: Release artifacts
 
-# Builds the //:dist distribution archive for each tier-1
-# platform and uploads it as a workflow artifact. This workflow
-# never publishes a release: tagging and publishing stay manual
-# decisions, and a tag push only produces draft artifacts here.
 
 on:
   workflow_dispatch:
