@@ -274,6 +274,21 @@ the current forms.
   write through the snapshot lands in the snapshot
   alone, and a tuple moved out by `pop` or `remove`
   keeps both slabs alive through its own release.
+- A spine copy of an array of tuples whose one field
+  is a structure of one declaration in every element
+  - cloning, reversing, inserting into, removing
+  from, or sharing an `entries()` snapshot above all
+  - lands those structures on a second slab
+  allocation of their own instead of a private field
+  allocation per element, beside the tuple slab the
+  copy already carried, with range and
+  nested-enumeration fields fusing into the
+  structure slab tail. Values, evaluation order, and
+  ownership are unchanged: both slabs are new
+  storage, a place write through the copy lands in
+  the copy alone, and a tuple moved out by `pop` or
+  `remove` keeps both slabs alive through its own
+  release.
 - A `map` or `and_then` callback reached through a
   variable, a factory, a parameter, or a container read
   names its payload candidate however many such callers
