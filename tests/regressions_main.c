@@ -286,6 +286,7 @@ void test_regression_300_map_struct_slab(void);
 void test_regression_301_entries_struct_slab(void);
 void test_regression_302_core_method_writeback_splice(void);
 void test_regression_303_entries_cow_slab(void);
+void test_regression_304_multiple_cleanup_splice(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -574,5 +575,6 @@ int main(void) {
     RUN_TEST(test_regression_301_entries_struct_slab);
     RUN_TEST(test_regression_302_core_method_writeback_splice);
     RUN_TEST(test_regression_303_entries_cow_slab);
+    RUN_TEST(test_regression_304_multiple_cleanup_splice);
     return UNITY_END();
 }
