@@ -1,11 +1,5 @@
 name: Nightly
 
-# Rust-style nightly channel: every day master is built for
-# every tier-1 platform with a <version>-nightly.<date>
-# stamp (for example 0.2.0-nightly.20261222) and published
-# as the rolling "nightly" prerelease, replacing the
-# previous night. Stable releases stay manual tag pushes
-# through release.yml; this workflow never touches them.
 
 on:
   schedule:
