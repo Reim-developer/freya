@@ -687,7 +687,7 @@ static void prov_wrap_fused(Provenance *provenance,
         return;
     }
     fused = freya_jit_read_u16(chunk, descriptors_offset);
-    if (fused > 16 ||
+    if (fused > 31 ||
         descriptors_offset + 2 + (size_t)fused * 6 >
             chunk->count) {
         return;

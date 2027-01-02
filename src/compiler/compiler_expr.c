@@ -842,9 +842,9 @@ static void compile_expr_inner(Compiler *compiler,
    rides inline in the enum value, a reference-context
    value names a place the fused slot cannot be, and an
    unresolvable enum declaration has no tail to fuse
-   into. At most 16 fields or elements fuse per
+   into. At most 31 fields or elements fuse per
    construction; the rest build ordinarily. */
-#define FREYA_MAX_FUSED_FIELDS 16
+#define FREYA_MAX_FUSED_FIELDS 31
 
 static FreyaIrExpr *fused_enum_payload(Compiler *compiler,
                                        FreyaIrExpr *value,

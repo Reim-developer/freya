@@ -1840,7 +1840,7 @@ static const FreyaValue *slab_spine_source(void *ctx,
    keeps its private retain. An array
    whose first copied element is an enumeration
    carries a fused tail of its own instead: at most
-   sixteen range or nested-enumeration elements in
+   thirty-one range or nested-enumeration elements in
    destination order fuse their payload slots into
    the tail of the copy allocation, past the usable
    capacity, whether the source held them fused in
@@ -2626,7 +2626,7 @@ static FreyaValue option_result(FreyaVm *vm, size_t aux, int some,
    across first and retain in place in the same order, as
    in the clone spine. A snapshot whose first live slot is
    an enumeration carries a fused tail like a spine copy:
-   at most sixteen range or nested-enumeration slots fuse
+   at most thirty-one range or nested-enumeration slots fuse
    their payload slots into the tail of the snapshot
    allocation instead of retaining behind a private slot
    per entry, and every other slot retains into its own
