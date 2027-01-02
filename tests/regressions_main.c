@@ -280,6 +280,7 @@ void test_regression_294_array_literal_tail(void);
 void test_regression_295_wildcard_caller_hash(void);
 void test_regression_296_cow_tail_carry(void);
 void test_regression_297_factory_frame_elimination(void);
+void test_regression_298_struct_array_slab(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -562,5 +563,6 @@ int main(void) {
     RUN_TEST(test_regression_295_wildcard_caller_hash);
     RUN_TEST(test_regression_296_cow_tail_carry);
     RUN_TEST(test_regression_297_factory_frame_elimination);
+    RUN_TEST(test_regression_298_struct_array_slab);
     return UNITY_END();
 }

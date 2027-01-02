@@ -240,6 +240,17 @@ the current forms.
   retains into its own storage, and an element moved
   out of the array materializes a private slot
   before it escapes.
+- A copy-on-write spine copy of an array of structures
+  of one declaration, and a keys, values, or elements
+  snapshot of such structures, land on one slab
+  allocation instead of a private field allocation per
+  structure, as an array of tuples of one length
+  already did, with range and nested-enumeration
+  fields fusing into the slab tail. Values, evaluation
+  order, and ownership are unchanged: the slab is new
+  storage, a place write through the copy lands in the
+  copy alone, and a structure moved out keeps the slab
+  alive through its own release.
 - A `map` or `and_then` callback reached through a
   variable, a factory, a parameter, or a container read
   names its payload candidate however many such callers

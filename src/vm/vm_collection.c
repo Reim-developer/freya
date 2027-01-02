@@ -1110,20 +1110,21 @@ static size_t spine_source_index(SpineCopyKind kind,
    mapping leaves open void: the items copy across in
    bulk and retain in place, as in the collection
    clone. An array of tuples of one length - an
-   entries snapshot above all - copies onto a fresh
-   slab of its own instead of a private field
-   allocation per tuple: two heap objects however many
-   tuples it holds, the fields copied tuple by tuple
+   entries snapshot above all - or of structures of
+   one declaration copies onto a fresh slab of its
+   own instead of a private field allocation per
+   element: two heap objects however many elements
+   it holds, the fields copied element by element
    in destination order and retained in place across
    the slab, every range or nested-enumeration field
    fusing its payload slot into the slab tail instead
-   of retaining behind a private slot per tuple. The
-   slab is new storage, never the source slab, so a
-   place write through the copy's tuple fields lands
-   in the copy alone and the source tuples keep their
+   of retaining behind a private slot per element.
+   The slab is new storage, never the source slab, so
+   a place write through the copy's fields lands in
+   the copy alone and the source elements keep their
    fields, exactly as the private copies kept them. A
-   mixed array, and a tuple count past the slab
-   distance bound, keeps the bulk item copy. An array
+   mixed array, and a count past the slab distance
+   bound, keeps the bulk item copy. An array
    whose first copied element is an enumeration
    carries a fused tail of its own instead: at most
    sixteen range or nested-enumeration elements in
@@ -1138,9 +1139,10 @@ static size_t spine_source_index(SpineCopyKind kind,
    of the copy moves its tail alone and a place
    write through the copy lands in the copy alone.
    Every copy-on-write spine copy lands here, so a
-   tuple array pays the slab however its copy is
-   forced and a scalar or string spine retains in
-   bulk instead of one retain call per element.
+   tuple or structure array pays the slab however its
+   copy is forced and a scalar or string spine
+   retains in bulk instead of one retain call per
+   element.
    Ownership is the shallow-copy ownership either
    way: the caller keeps the source alive until the
    copy returns, the copy
@@ -1164,12 +1166,24 @@ static FreyaValue array_spine_copy_mapped(
             kind, source_length, at,
             kind == SPINE_INSERT && at == 0 ? 1 : 0);
         if (backing->array->items[first].kind ==
-            FREYA_TYPE_TUPLE) {
+                FREYA_TYPE_TUPLE ||
+            backing->array->items[first].kind ==
+                FREYA_TYPE_STRUCT) {
+            FreyaValue head = backing->array->items[first];
             size_t fields =
-                backing->array->items[first].tuple_length;
+                head.kind == FREYA_TYPE_TUPLE
+                    ? head.tuple_length
+                    : head.struct_decl->fields.count;
+            /* The slab distance a descriptor records:
+               the whole value_aux word for a tuple, the
+               low thirty-one bits under the slab tag
+               for a structure. */
+            size_t bound =
+                head.kind == FREYA_TYPE_TUPLE
+                    ? (size_t)UINT32_MAX
+                    : (size_t)INT32_MAX;
             int uniform =
-                fields == 0 ||
-                copied <= (size_t)UINT32_MAX / fields;
+                fields == 0 || copied <= bound / fields;
             for (i = 0; uniform && i < copied; i++) {
                 size_t position =
                     kind == SPINE_INSERT && i >= at ? i + 1
@@ -1177,8 +1191,12 @@ static FreyaValue array_spine_copy_mapped(
                 FreyaValue item = backing->array->items[
                     spine_source_index(kind, source_length,
                                        at, position)];
-                uniform = item.kind == FREYA_TYPE_TUPLE &&
-                          item.tuple_length == fields;
+                uniform =
+                    item.kind == head.kind &&
+                    (head.kind == FREYA_TYPE_TUPLE
+                         ? item.tuple_length == fields
+                         : item.struct_decl ==
+                               head.struct_decl);
             }
             if (uniform) {
                 FreyaValue *slab_fields = NULL;
@@ -1190,35 +1208,48 @@ static FreyaValue array_spine_copy_mapped(
                         kind == SPINE_INSERT && i >= at
                             ? i + 1
                             : i;
-                    const FreyaValue *tuple =
+                    const FreyaValue *element =
                         &backing->array->items[
                             spine_source_index(
                                 kind, source_length, at,
                                 position)];
+                    const FreyaValue *source_fields =
+                        element->kind == FREYA_TYPE_TUPLE
+                            ? element->tuple_fields
+                            : element->struct_fields;
                     size_t j;
                     for (j = 0; j < fields; j++) {
                         if (freya_value_enum_tail_candidate(
-                                &tuple->tuple_fields[j])) {
+                                &source_fields[j])) {
                             tail++;
                         }
                     }
                 }
-                clone = freya_value_tuple_array(
-                    copied, fields, tail, length,
-                    &slab_fields, &slab_tail);
+                clone =
+                    head.kind == FREYA_TYPE_TUPLE
+                        ? freya_value_tuple_array(
+                              copied, fields, tail, length,
+                              &slab_fields, &slab_tail)
+                        : freya_value_struct_array(
+                              head.struct_decl, copied, tail,
+                              length, &slab_fields,
+                              &slab_tail);
                 if (fields > 0) {
                     for (i = 0; i < copied; i++) {
                         size_t position =
                             kind == SPINE_INSERT && i >= at
                                 ? i + 1
                                 : i;
-                        memcpy(
-                            slab_fields + i * fields,
+                        FreyaValue item =
                             backing->array->items[
                                 spine_source_index(
                                     kind, source_length, at,
-                                    position)]
-                                .tuple_fields,
+                                    position)];
+                        memcpy(
+                            slab_fields + i * fields,
+                            item.kind == FREYA_TYPE_TUPLE
+                                ? item.tuple_fields
+                                : item.struct_fields,
                             fields * sizeof *slab_fields);
                     }
                     retain_slots_with_tail(
@@ -1227,7 +1258,7 @@ static FreyaValue array_spine_copy_mapped(
                 }
                 clone.array->length = length;
                 if (kind == SPINE_INSERT) {
-                    /* The tuple descriptors land in
+                    /* The element descriptors land in
                        destination order from slot zero;
                        shift the tail past the insert
                        index to open its slot. A
@@ -1859,7 +1890,14 @@ static FreyaValue option_result(FreyaVm *vm, size_t aux, int some,
    their payload slots into the tail of the snapshot
    allocation instead of retaining behind a private slot
    per entry, and every other slot retains into its own
-   storage. */
+   storage. A snapshot of structures of one declaration
+   lands on a fresh slab of its own instead, as a spine
+   copy of a structure array does: two heap objects
+   however many structures it holds, the fields copied
+   in insertion order and retained in place across the
+   slab, every range or nested-enumeration field fusing
+   into the slab tail. A mixed snapshot, and a count
+   past the slab distance bound, keeps the gather. */
 static FreyaValue collection_snapshot(const FreyaValue *receiver,
                                       size_t offset) {
     size_t count = collection_count(receiver);
@@ -1871,6 +1909,64 @@ static FreyaValue collection_snapshot(const FreyaValue *receiver,
     const FreyaValue *source = collection_entries(receiver);
     FreyaValue *tail_slots = NULL;
     FreyaValue result;
+    if (count > 0) {
+        /* The structure slab prescan: the first live
+           slot names the declaration, every live slot
+           must carry it, and the tail counts the range
+           and nested-enumeration fields across every
+           structure, as in the spine copy. */
+        const FreyaIrStructDecl *decl = NULL;
+        size_t fields = 0;
+        int uniform = 1;
+        for (i = 0; uniform && i < used; i++) {
+            const FreyaValue *slot;
+            size_t j;
+            if (entry_is_tombstone(&source[i * stride])) {
+                continue;
+            }
+            slot = &source[i * stride + offset];
+            if (slot->kind != FREYA_TYPE_STRUCT ||
+                (decl != NULL &&
+                 slot->struct_decl != decl)) {
+                uniform = 0;
+                break;
+            }
+            decl = slot->struct_decl;
+            fields = decl->fields.count;
+            for (j = 0; j < fields; j++) {
+                if (freya_value_enum_tail_candidate(
+                        &slot->struct_fields[j])) {
+                    tail++;
+                }
+            }
+        }
+        if (uniform && decl != NULL &&
+            (fields == 0 ||
+             count <= (size_t)INT32_MAX / fields)) {
+            FreyaValue *slab_fields = NULL;
+            result = freya_value_struct_array(
+                decl, count, tail, count, &slab_fields,
+                &tail_slots);
+            if (fields > 0) {
+                for (i = 0; i < used; i++) {
+                    if (entry_is_tombstone(
+                            &source[i * stride])) {
+                        continue;
+                    }
+                    memcpy(slab_fields + at * fields,
+                           source[i * stride + offset]
+                               .struct_fields,
+                           fields * sizeof *slab_fields);
+                    at++;
+                }
+                retain_slots_with_tail(
+                    slab_fields, count * fields, tail_slots,
+                    tail, 0);
+            }
+            return result;
+        }
+        tail = 0;
+    }
     for (i = 0; i < used && tail < FREYA_ARRAY_TAIL_MAX;
          i++) {
         const FreyaValue *slot;

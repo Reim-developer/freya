@@ -730,10 +730,12 @@ static FreyaValue collect_frame_child(FreyaValue value,
    counted separately either. */
 static void collect_pool_frame(FreyaValue value) {
     if (value.kind == FREYA_TYPE_STRUCT) {
-        cycle_objects_collected++;
-        freya_runtime_pool_slots(
-            value.struct_fields,
-            value.struct_decl->fields.count + value.value_aux);
+        /* A slab structure counts once, when the last
+           sibling pools the slab: the slab is one heap
+           object, however many structures named it. */
+        if (freya_runtime_pool_struct_storage(value)) {
+            cycle_objects_collected++;
+        }
         return;
     }
     if (value.kind == FREYA_TYPE_TUPLE) {
