@@ -303,6 +303,21 @@ the current forms.
   and compares by the same fields, and a value
   moved out by `remove` or a replacing `insert`
   keeps its slab alive through its own release.
+- Every uniform tuple or structure field of a slabbed
+  copy lands on a slab allocation of its own instead
+  of a private field allocation per element, and
+  every uniform field of those one level down: the
+  second and third structure fields of a tuple array
+  copy, the tuple and structure fields of a structure
+  array copy, a map clone, and a `keys()`, `values()`,
+  or `entries()` snapshot, with range and
+  nested-enumeration fields fusing into each slab
+  tail. Values, evaluation order, and ownership are
+  unchanged: each slab is new storage following the
+  field descriptors, a place write through the copy
+  lands in the copy alone, and a value moved out
+  keeps every slab it names alive through its own
+  release.
 - A `map` or `and_then` callback reached through a
   variable, a factory, a parameter, or a container read
   names its payload candidate however many such callers

@@ -948,6 +948,407 @@ static size_t retain_slots_with_tail(FreyaValue *slots,
     return fused;
 }
 
+/* One nested slab plan: every copied element carries
+   at field at a tuple of one length or a structure of
+   one declaration, so the copy lands those fields on
+   one fresh slab of their own instead of a private
+   field allocation per element, exactly as the outer
+   slab lands the elements themselves. A plan carries
+   its own tail of fused range and nested-enumeration
+   field payload slots and, one level down, the plans
+   for its own uniform tuple and structure fields, so
+   a tuple of two structures, a structure of tuple and
+   structure fields, and an entries tuple whose value
+   structure holds tuple fields each slab every uniform
+   field position instead of the first alone. The
+   plans of one level sit in field order and fill in
+   that order, each plan's fields copying and
+   retaining at the field's own turn between the
+   fields before and after it, so the retain order is
+   the bulk depth-first order however many plans a
+   level carries. Each slab is new storage, never the
+   source storage, so a place write through the copy
+   lands in the copy alone, and a value moved out
+   keeps every slab it names alive through its own
+   release, the last sibling pooling each. The
+   descriptors sit strided in the containing fields
+   and the slabs follow them, so growth, compaction,
+   clear, and the shared conversion move or release
+   descriptors alone and never repoint a field. A
+   mixed field, a single element, and a count past a
+   slab distance bound keep the private retain for
+   that field, the other fields slabbing on their
+   own shapes; the plan pool and the depth bound keep
+   the prescan and the fill bounded however wide or
+   deep the copied shape is, and a field past either
+   bound keeps its private retain. */
+#define NESTED_SLAB_PLAN_MAX 64
+#define NESTED_SLAB_DEPTH_MAX 2
+
+typedef struct NestedSlabPlan {
+    size_t at;
+    FreyaTypeKind kind;
+    const FreyaIrStructDecl *decl;
+    size_t fields;
+    size_t tail;
+    FreyaValue *slab_fields;
+    FreyaValue *tail_slots;
+    size_t fused;
+    struct NestedSlabPlan *children;
+    size_t child_count;
+} NestedSlabPlan;
+
+/* The plans of one copy, in one plain malloc block:
+   scratch, not program heap, so it is not charged to
+   an embedding memory cap, as the hash worklist is
+   not. The block never moves, so a plan pointer
+   stays valid while later plans append past it. */
+typedef struct {
+    NestedSlabPlan *plans;
+    size_t count;
+} SlabPlanPool;
+
+static void slab_plan_pool_init(SlabPlanPool *pool) {
+    /* The block allocates on the first plan, so a
+       copy with no uniform nested field pays no
+       scratch allocation for the prescan. */
+    pool->plans = NULL;
+    pool->count = 0;
+}
+
+static void slab_plan_pool_free(SlabPlanPool *pool) {
+    free(pool->plans);
+    pool->plans = NULL;
+    pool->count = 0;
+}
+
+/* The fields of a tuple or structure value, borrowed. */
+static const FreyaValue *slab_value_fields(
+    const FreyaValue *value) {
+    return value->kind == FREYA_TYPE_TUPLE
+               ? value->tuple_fields
+               : value->struct_fields;
+}
+
+/* Where a copy reads the source fields of the element
+   at a destination index: the spine copy maps through
+   its insert, remove, and reverse positions, and a
+   collection copy maps through the live entry
+   indexes past tombstones, so each site names its
+   mapping once and the prescan and the fill share
+   it. */
+typedef const FreyaValue *(*SlabSourceFn)(void *ctx,
+                                          size_t index);
+
+/* The source fields one level down: the fields of
+   the tuple or structure at field at of the element
+   the parent source names. */
+typedef struct {
+    SlabSourceFn fn;
+    void *ctx;
+    size_t at;
+} SlabNestedSource;
+
+static const FreyaValue *slab_nested_source(void *ctx,
+                                            size_t index) {
+    SlabNestedSource *nested = (SlabNestedSource *)ctx;
+    return slab_value_fields(
+        &nested->fn(nested->ctx, index)[nested->at]);
+}
+
+/* The source fields of a collection entry slot: the
+   fields of the tuple or structure at offset in the
+   live entry a destination index names, indices
+   mapping destination to source entry past
+   tombstones, or NULL when the entries are dense. */
+typedef struct {
+    const FreyaValue *entries;
+    size_t stride;
+    size_t offset;
+    const size_t *indices;
+} SlabEntrySource;
+
+static size_t slab_entry_index(const SlabEntrySource *source,
+                               size_t index) {
+    return source->indices != NULL ? source->indices[index]
+                                   : index;
+}
+
+static const FreyaValue *slab_entry_slot_source(
+    void *ctx, size_t index) {
+    SlabEntrySource *source = (SlabEntrySource *)ctx;
+    return slab_value_fields(
+        &source->entries[slab_entry_index(source, index) *
+                              source->stride +
+                          source->offset]);
+}
+
+/* The entry pair itself as two source fields, the
+   root an entries snapshot plans over: the key and
+   the value are the tuple fields the snapshot
+   builds. */
+static const FreyaValue *slab_entry_pair_source(
+    void *ctx, size_t index) {
+    SlabEntrySource *source = (SlabEntrySource *)ctx;
+    return &source->entries[slab_entry_index(source, index) *
+                            source->stride];
+}
+
+/* The live entry indexes of a collection copy, in
+   destination order, or NULL when the entries are
+   dense and the destination index is the source
+   index. Plain malloc scratch, freed by the caller. */
+static size_t *slab_live_indices(const FreyaValue *entries,
+                                 size_t used, size_t stride,
+                                 size_t count) {
+    size_t *indices;
+    size_t at = 0;
+    size_t i;
+    if (used == count) {
+        return NULL;
+    }
+    indices = (size_t *)freya_vm_xrealloc(
+        NULL, (count > 0 ? count : 1) * sizeof *indices);
+    for (i = 0; i < used; i++) {
+        if (!entry_is_tombstone(&entries[i * stride])) {
+            indices[at++] = i;
+        }
+    }
+    return indices;
+}
+
+/* Prescans the fields of count copied elements for
+   nested slab plans: a field position whose value in
+   every element is a tuple of one length or a
+   structure of one declaration names a plan, and
+   its tail counts the range and nested-enumeration
+   fields across every such value while the shape
+   stays uniform. The plans of the level append
+   first, in field order, so they sit contiguous in
+   the pool; the child plans of each then append
+   past them, one level down, until the depth bound.
+   A single element keeps the private retain: one
+   slab allocation saves nothing over the one private
+   allocation it replaces. */
+static void nested_slab_prescan(SlabPlanPool *pool,
+                                SlabSourceFn fn, void *ctx,
+                                size_t count, size_t fields,
+                                size_t depth,
+                                NestedSlabPlan **plans_out,
+                                size_t *plan_count_out) {
+    size_t start = pool->count;
+    size_t j;
+    *plans_out = NULL;
+    *plan_count_out = 0;
+    if (count < 2 || fields == 0 ||
+        depth > NESTED_SLAB_DEPTH_MAX) {
+        return;
+    }
+    for (j = 0; j < fields; j++) {
+        const FreyaValue *first = &fn(ctx, 0)[j];
+        FreyaTypeKind kind;
+        const FreyaIrStructDecl *decl = NULL;
+        size_t child_fields;
+        size_t bound;
+        size_t tail = 0;
+        size_t i;
+        int uniform = 1;
+        if (pool->count >= NESTED_SLAB_PLAN_MAX) {
+            break;
+        }
+        if (first->kind == FREYA_TYPE_TUPLE) {
+            kind = FREYA_TYPE_TUPLE;
+            child_fields = first->tuple_length;
+            bound = (size_t)UINT32_MAX;
+        } else if (first->kind == FREYA_TYPE_STRUCT) {
+            kind = FREYA_TYPE_STRUCT;
+            decl = first->struct_decl;
+            child_fields = decl->fields.count;
+            bound = (size_t)INT32_MAX;
+        } else {
+            continue;
+        }
+        if (child_fields > 0 && count > bound / child_fields) {
+            continue;
+        }
+        for (i = 0; i < count && uniform; i++) {
+            const FreyaValue *field = &fn(ctx, i)[j];
+            const FreyaValue *child;
+            size_t k;
+            if (field->kind != kind ||
+                (kind == FREYA_TYPE_TUPLE
+                     ? field->tuple_length != child_fields
+                     : field->struct_decl != decl)) {
+                uniform = 0;
+                break;
+            }
+            child = slab_value_fields(field);
+            for (k = 0; k < child_fields; k++) {
+                if (freya_value_enum_tail_candidate(
+                        &child[k])) {
+                    tail++;
+                }
+            }
+        }
+        if (uniform) {
+            NestedSlabPlan *plan;
+            if (pool->plans == NULL) {
+                pool->plans = (NestedSlabPlan *)
+                    freya_vm_xrealloc(
+                        NULL, NESTED_SLAB_PLAN_MAX *
+                                  sizeof *pool->plans);
+            }
+            plan = &pool->plans[pool->count++];
+            memset(plan, 0, sizeof *plan);
+            plan->at = j;
+            plan->kind = kind;
+            plan->decl = decl;
+            plan->fields = child_fields;
+            plan->tail = tail;
+        }
+    }
+    if (pool->count == start) {
+        return;
+    }
+    *plans_out = &pool->plans[start];
+    *plan_count_out = pool->count - start;
+    if (depth < NESTED_SLAB_DEPTH_MAX) {
+        size_t p;
+        for (p = 0; p < *plan_count_out; p++) {
+            NestedSlabPlan *plan = &(*plans_out)[p];
+            SlabNestedSource nested;
+            nested.fn = fn;
+            nested.ctx = ctx;
+            nested.at = plan->at;
+            nested_slab_prescan(pool, slab_nested_source,
+                                &nested, count,
+                                plan->fields, depth + 1,
+                                &plan->children,
+                                &plan->child_count);
+        }
+    }
+}
+
+/* Allocates every plan slab of a level: the
+   descriptors overwrite
+   the copied field slots at the plan position,
+   strided by the containing field count, and the
+   source fields copy across in the fill below, read
+   from the source each time so no source field
+   pointer is read after its descriptor lands. The
+   copy is named by nothing else until it returns,
+   so a collection a slab allocation triggers cannot
+   walk the copied slots, and the source keeps every
+   field live until its retain lands. */
+static void nested_slab_allocate(NestedSlabPlan *plans,
+                                 size_t plan_count,
+                                 size_t count,
+                                 FreyaValue *dest_fields,
+                                 size_t fields) {
+    size_t p;
+    for (p = 0; p < plan_count; p++) {
+        NestedSlabPlan *plan = &plans[p];
+        if (plan->kind == FREYA_TYPE_TUPLE) {
+            freya_value_tuple_slab(plan->fields, count,
+                                   plan->tail,
+                                   dest_fields + plan->at,
+                                   fields,
+                                   &plan->slab_fields,
+                                   &plan->tail_slots);
+        } else {
+            freya_value_struct_slab(plan->decl, count,
+                                    plan->tail,
+                                    dest_fields + plan->at,
+                                    fields,
+                                    &plan->slab_fields,
+                                    &plan->tail_slots);
+        }
+    }
+}
+
+/* Copies every plan's source fields into its slab
+   and allocates the child slabs past them, level by
+   level: a child descriptor overwrites a copied
+   field slot of its parent slab, so every parent
+   segment copies across before any child descriptor
+   lands in it, exactly as the root descriptors land
+   after the caller's bulk copy. The copy is named
+   by nothing else until it returns, so a collection
+   a child slab allocation triggers cannot walk the
+   copied slots, and the source keeps every field
+   live until its retain lands in the retain below.
+   No retain runs here, so the phase order is
+   unobservable. */
+static void nested_slab_prepare(NestedSlabPlan *plans,
+                                size_t plan_count,
+                                SlabSourceFn fn, void *ctx,
+                                size_t count) {
+    size_t p;
+    for (p = 0; p < plan_count; p++) {
+        NestedSlabPlan *plan = &plans[p];
+        SlabNestedSource nested;
+        size_t i;
+        if (plan->fields > 0) {
+            for (i = 0; i < count; i++) {
+                memcpy(plan->slab_fields +
+                           i * plan->fields,
+                       slab_value_fields(
+                           &fn(ctx, i)[plan->at]),
+                       plan->fields *
+                           sizeof *plan->slab_fields);
+            }
+        }
+        nested_slab_allocate(plan->children,
+                             plan->child_count, count,
+                             plan->slab_fields,
+                             plan->fields);
+        nested.fn = fn;
+        nested.ctx = ctx;
+        nested.at = plan->at;
+        nested_slab_prepare(plan->children,
+                            plan->child_count,
+                            slab_nested_source, &nested,
+                            count);
+    }
+}
+
+/* Retains one copied element: the destination fields
+   already hold the bulk copy of the source fields,
+   the plan descriptors among them, and the segments
+   between plans retain in place with the containing
+   tail while each plan retains its slab segment at
+   the field's own turn, children included, so the
+   retain order is the bulk depth-first order. Index
+   is the element's destination position, naming its
+   segment of every plan slab. */
+static void nested_slab_retain(NestedSlabPlan *plans,
+                               size_t plan_count,
+                               FreyaValue *dest,
+                               size_t fields, size_t index,
+                               FreyaValue *tail_slots,
+                               size_t tail, size_t *fused) {
+    size_t pos = 0;
+    size_t p;
+    for (p = 0; p < plan_count; p++) {
+        NestedSlabPlan *plan = &plans[p];
+        *fused = retain_slots_with_tail(
+            dest + pos, plan->at - pos, tail_slots, tail,
+            *fused);
+        nested_slab_retain(plan->children,
+                           plan->child_count,
+                           plan->slab_fields +
+                               index * plan->fields,
+                           plan->fields, index,
+                           plan->tail_slots, plan->tail,
+                           &plan->fused);
+        pos = plan->at + 1;
+    }
+    *fused = retain_slots_with_tail(dest + pos,
+                                    fields - pos,
+                                    tail_slots, tail,
+                                    *fused);
+}
+
 /* One entry slot's slab plan for a collection clone:
    every live slot at one offset is a tuple of one
    length, or - at the value offset alone - a structure
@@ -965,6 +1366,8 @@ typedef struct {
     FreyaValue *slab_fields;
     FreyaValue *tail_slots;
     size_t fused;
+    NestedSlabPlan *nested;
+    size_t nested_count;
 } CloneSlabPlan;
 
 /* Prescans the live slots at offset for a slab plan:
@@ -1097,7 +1500,14 @@ static void clone_slab_prescan(const FreyaValue *entries,
    mixed slot, a single entry, and a count past a
    slab distance bound keep the bulk retain for
    that slot, the other slot slabbing on its own
-   shape.
+   shape. Every uniform tuple or structure field of
+   a slabbed slot lands on a nested slab of its own
+   beside the slot slab, and every uniform field of
+   those one level down, as the nested slab plans
+   above land them, so a map of structures holding
+   tuple fields clones into the shell, the value
+   slab, and one slab per uniform field position
+   however many entries it holds.
 
    The clone is sized for one entry past the source count.
    A clone exists to absorb a mutation - the copy-on-write
@@ -1119,7 +1529,10 @@ static FreyaValue collection_clone_spine(const FreyaValue *collection) {
     size_t at = 0;
     size_t i;
     CloneSlabPlan plans[2];
+    SlabPlanPool pool;
+    size_t *indices = NULL;
     memset(plans, 0, sizeof plans);
+    slab_plan_pool_init(&pool);
     if (!dense &&
         collection_bucket_count(collection) <= count * 8) {
         /* The shell is a mutable heap object behind the
@@ -1132,11 +1545,31 @@ static FreyaValue collection_clone_spine(const FreyaValue *collection) {
     {
         const FreyaValue *prescan =
             collection_entries(collection);
+        size_t offset;
         clone_slab_prescan(prescan, used, stride, 0, count,
                            0, &plans[0]);
         if (stride == 2) {
             clone_slab_prescan(prescan, used, stride, 1,
                                count, 1, &plans[1]);
+        }
+        indices = slab_live_indices(prescan, used, stride,
+                                    count);
+        for (offset = 0; offset < stride; offset++) {
+            CloneSlabPlan *plan = &plans[offset];
+            SlabEntrySource entry_source;
+            if (plan->kind == FREYA_TYPE_VOID) {
+                continue;
+            }
+            entry_source.entries = prescan;
+            entry_source.stride = stride;
+            entry_source.offset = offset;
+            entry_source.indices = indices;
+            nested_slab_prescan(&pool,
+                                slab_entry_slot_source,
+                                &entry_source, count,
+                                plan->fields, 1,
+                                &plan->nested,
+                                &plan->nested_count);
         }
     }
     clone = collection_new_sized(collection->kind, count + 1, 1);
@@ -1193,6 +1626,56 @@ static FreyaValue collection_clone_spine(const FreyaValue *collection) {
                     &plan->slab_fields, &plan->tail_slots);
             }
         }
+        /* The outer fields copy across in bulk first,
+           so the nested descriptors below overwrite
+           copied field slots and the fill reads every
+           source field from the source entry; the
+           retains then run entry by entry in the bulk
+           order. */
+        for (i = 0; i < used; i++) {
+            if (entry_is_tombstone(&source[i * stride])) {
+                continue;
+            }
+            for (offset = 0; offset < stride; offset++) {
+                CloneSlabPlan *plan = &plans[offset];
+                if (plan->kind != FREYA_TYPE_VOID &&
+                    plan->fields > 0) {
+                    memcpy(plan->slab_fields +
+                               dest * plan->fields,
+                           slab_value_fields(
+                               &source[i * stride +
+                                       offset]),
+                           plan->fields *
+                               sizeof *plan->slab_fields);
+                }
+            }
+            dest++;
+        }
+        for (offset = 0; offset < stride; offset++) {
+            CloneSlabPlan *plan = &plans[offset];
+            if (plan->kind != FREYA_TYPE_VOID) {
+                nested_slab_allocate(plan->nested,
+                                     plan->nested_count,
+                                     at, plan->slab_fields,
+                                     plan->fields);
+            }
+        }
+        for (offset = 0; offset < stride; offset++) {
+            CloneSlabPlan *plan = &plans[offset];
+            SlabEntrySource entry_source;
+            if (plan->kind == FREYA_TYPE_VOID) {
+                continue;
+            }
+            entry_source.entries = source;
+            entry_source.stride = stride;
+            entry_source.offset = offset;
+            entry_source.indices = indices;
+            nested_slab_prepare(plan->nested,
+                                plan->nested_count,
+                                slab_entry_slot_source,
+                                &entry_source, at);
+        }
+        dest = 0;
         for (i = 0; i < used; i++) {
             if (entry_is_tombstone(&source[i * stride])) {
                 continue;
@@ -1203,20 +1686,13 @@ static FreyaValue collection_clone_spine(const FreyaValue *collection) {
                     retain_slots_in_place(
                         &entries[dest * stride + offset], 1);
                 } else if (plan->fields > 0) {
-                    const FreyaValue *slot =
-                        &source[i * stride + offset];
-                    memcpy(plan->slab_fields +
-                               dest * plan->fields,
-                           plan->kind == FREYA_TYPE_TUPLE
-                               ? slot->tuple_fields
-                               : slot->struct_fields,
-                           plan->fields *
-                               sizeof *plan->slab_fields);
-                    plan->fused = retain_slots_with_tail(
+                    nested_slab_retain(
+                        plan->nested, plan->nested_count,
                         plan->slab_fields +
                             dest * plan->fields,
-                        plan->fields, plan->tail_slots,
-                        plan->tail, plan->fused);
+                        plan->fields, dest,
+                        plan->tail_slots, plan->tail,
+                        &plan->fused);
                 }
             }
             dest++;
@@ -1255,6 +1731,8 @@ static FreyaValue collection_clone_spine(const FreyaValue *collection) {
                 collection_key_hash(&entries[i * stride]));
         }
     }
+    free(indices);
+    slab_plan_pool_free(&pool);
     return clone;
 }
 
@@ -1292,6 +1770,31 @@ static size_t spine_source_index(SpineCopyKind kind,
     }
 }
 
+/* The source fields of the copied element at a
+   destination index, through the spine mapping: the
+   insert void slot copies nothing, so a destination
+   index at or past it names the source element one
+   position earlier. */
+typedef struct {
+    const FreyaValue *items;
+    size_t source_length;
+    size_t at;
+    SpineCopyKind kind;
+} SlabSpineSource;
+
+static const FreyaValue *slab_spine_source(void *ctx,
+                                           size_t index) {
+    SlabSpineSource *source = (SlabSpineSource *)ctx;
+    size_t position =
+        source->kind == SPINE_INSERT && index >= source->at
+            ? index + 1
+            : index;
+    return slab_value_fields(
+        &source->items[spine_source_index(
+            source->kind, source->source_length,
+            source->at, position)]);
+}
+
 /* A bare shallow copy of an array spine in either
    form into a result of length elements, always bare,
    the copied elements retained and every slot the
@@ -1307,28 +1810,33 @@ static size_t spine_source_index(SpineCopyKind kind,
    the slab, every range or nested-enumeration field
    fusing its payload slot into the slab tail instead
    of retaining behind a private slot per element.
-   A tuple field that is a structure of one
-   declaration in every element - the value of an
-   entries snapshot above all - lands on a second
-   fresh slab of its own instead of a private field
-   allocation per element: three heap objects
-   however many elements the copy holds, the
-   descriptors strided into the tuple fields, the
-   structure fields copied and retained element by
-   element at the field's own turn so the retain
-   order is unchanged, every range or
-   nested-enumeration structure field fusing into
-   the second slab tail. Both slabs are new
-   storage, never the source slabs, so
+   Every field that is a tuple of one length or a
+   structure of one declaration in every element -
+   the second and third structure fields of a tuple
+   array, the tuple and structure fields of a
+   structure array, the value of an entries
+   snapshot above all - lands on a fresh slab of
+   its own instead of a private field allocation
+   per element, and every uniform field of those
+   one level down, as the nested slab plans above
+   land them: the array, the element slab, and one
+   slab per uniform field position however many
+   elements the copy holds, the descriptors strided
+   into the element fields, the nested fields
+   copied and retained element by element at each
+   field's own turn so the retain order is
+   unchanged, every range or nested-enumeration
+   nested field fusing into its slab tail. Every
+   slab is new storage, never a source slab, so
    a place write through the copy's fields lands in
    the copy alone and the source elements keep their
    fields, exactly as the private copies kept them,
-   and a tuple moved out by pop or remove keeps
-   both slabs alive through its own release, the
-   last sibling pooling each. A mixed array, a
-   single element, a zero-field structure, and a
-   count past either slab distance bound keep the
-   bulk item copy, and a second structure field
+   and an element moved out by pop or remove keeps
+   every slab it names alive through its own
+   release, the last sibling pooling each. A mixed
+   array, a single element, a zero-field structure,
+   and a count past either slab distance bound keep
+   the bulk item copy, and a mixed nested field
    keeps its private retain. An array
    whose first copied element is an enumeration
    carries a fused tail of its own instead: at most
@@ -1407,89 +1915,20 @@ static FreyaValue array_spine_copy_mapped(
                 FreyaValue *slab_fields = NULL;
                 FreyaValue *slab_tail = NULL;
                 size_t tail = 0;
-                size_t struct_at = fields;
-                const FreyaIrStructDecl *struct_decl =
-                    NULL;
-                size_t struct_count = 0;
-                size_t struct_tail = 0;
+                SlabPlanPool pool;
+                NestedSlabPlan *nested = NULL;
+                size_t nested_count = 0;
+                SlabSpineSource spine_source;
                 FreyaValue clone;
-                if (head.kind == FREYA_TYPE_TUPLE &&
-                    copied >= 2 && fields > 0) {
-                    /* The nested structure slab prescan:
-                       the first tuple field that is a
-                       structure of one declaration in
-                       every copied element names the
-                       second slab, and its tail counts
-                       the range and nested-enumeration
-                       fields across every structure. A
-                       field that mixes declarations or
-                       kinds is skipped for a later
-                       field, never slabbed in part. */
-                    size_t first_position =
-                        kind == SPINE_INSERT && at == 0
-                            ? 1
-                            : 0;
-                    const FreyaValue *first_fields =
-                        backing->array
-                            ->items[spine_source_index(
-                                kind, source_length, at,
-                                first_position)]
-                            .tuple_fields;
-                    size_t j;
-                    for (j = 0; j < fields; j++) {
-                        const FreyaIrStructDecl *decl;
-                        size_t count;
-                        size_t nested_tail = 0;
-                        int nested_uniform = 1;
-                        if (first_fields[j].kind !=
-                            FREYA_TYPE_STRUCT) {
-                            continue;
-                        }
-                        decl = first_fields[j].struct_decl;
-                        count = decl->fields.count;
-                        if (count == 0 ||
-                            copied >
-                                (size_t)INT32_MAX / count) {
-                            continue;
-                        }
-                        for (i = 0; i < copied; i++) {
-                            size_t position =
-                                kind == SPINE_INSERT &&
-                                        i >= at
-                                    ? i + 1
-                                    : i;
-                            const FreyaValue *field =
-                                &backing->array
-                                     ->items[spine_source_index(
-                                         kind,
-                                         source_length,
-                                         at, position)]
-                                     .tuple_fields[j];
-                            size_t k;
-                            if (field->kind !=
-                                    FREYA_TYPE_STRUCT ||
-                                field->struct_decl !=
-                                    decl) {
-                                nested_uniform = 0;
-                                break;
-                            }
-                            for (k = 0; k < count; k++) {
-                                if (freya_value_enum_tail_candidate(
-                                        &field->struct_fields
-                                             [k])) {
-                                    nested_tail++;
-                                }
-                            }
-                        }
-                        if (nested_uniform) {
-                            struct_at = j;
-                            struct_decl = decl;
-                            struct_count = count;
-                            struct_tail = nested_tail;
-                            break;
-                        }
-                    }
-                }
+                slab_plan_pool_init(&pool);
+                spine_source.items = backing->array->items;
+                spine_source.source_length = source_length;
+                spine_source.at = at;
+                spine_source.kind = kind;
+                nested_slab_prescan(&pool, slab_spine_source,
+                                    &spine_source, copied,
+                                    fields, 1, &nested,
+                                    &nested_count);
                 for (i = 0; i < copied; i++) {
                     size_t position =
                         kind == SPINE_INSERT && i >= at
@@ -1523,91 +1962,32 @@ static FreyaValue array_spine_copy_mapped(
                               &slab_tail);
                 if (fields > 0) {
                     for (i = 0; i < copied; i++) {
-                        size_t position =
-                            kind == SPINE_INSERT && i >= at
-                                ? i + 1
-                                : i;
-                        FreyaValue item =
-                            backing->array->items[
-                                spine_source_index(
-                                    kind, source_length, at,
-                                    position)];
-                        memcpy(
-                            slab_fields + i * fields,
-                            item.kind == FREYA_TYPE_TUPLE
-                                ? item.tuple_fields
-                                : item.struct_fields,
-                            fields * sizeof *slab_fields);
+                        memcpy(slab_fields + i * fields,
+                               slab_spine_source(
+                                   &spine_source, i),
+                               fields *
+                                   sizeof *slab_fields);
                     }
-                    if (struct_decl != NULL) {
-                        FreyaValue *nested_fields = NULL;
-                        FreyaValue *nested_tail = NULL;
+                    /* The nested descriptors overwrite
+                       the copied field slots, so they
+                       land after the bulk copy and the
+                       fill reads every source field
+                       from the source element. */
+                    nested_slab_allocate(
+                        nested, nested_count, copied,
+                        slab_fields, fields);
+                    if (nested_count > 0) {
                         size_t fused = 0;
-                        size_t nested_fused = 0;
-                        /* The descriptors overwrite the
-                           copied structure slots; the
-                           source fields copy across
-                           element by element below, read
-                           from the source tuple each
-                           time so no source field
-                           pointer is read after its
-                           descriptor lands, and retain
-                           at the field's own turn
-                           between the tuple fields
-                           before and after it, so the
-                           retain order is the bulk
-                           order. A structure field is
-                           never a tuple tail candidate,
-                           so the tuple tail holds the
-                           other fields' payloads
-                           alone. */
-                        freya_value_struct_slab(
-                            struct_decl, copied,
-                            struct_tail,
-                            slab_fields + struct_at,
-                            fields, &nested_fields,
-                            &nested_tail);
+                        nested_slab_prepare(
+                            nested, nested_count,
+                            slab_spine_source,
+                            &spine_source, copied);
                         for (i = 0; i < copied; i++) {
-                            size_t position =
-                                kind == SPINE_INSERT &&
-                                        i >= at
-                                    ? i + 1
-                                    : i;
-                            FreyaValue item =
-                                backing->array->items[
-                                    spine_source_index(
-                                        kind,
-                                        source_length, at,
-                                        position)];
-                            memcpy(
-                                nested_fields +
-                                    i * struct_count,
-                                item.tuple_fields[struct_at]
-                                    .struct_fields,
-                                struct_count *
-                                    sizeof *nested_fields);
-                            fused =
-                                retain_slots_with_tail(
-                                    slab_fields +
-                                        i * fields,
-                                    struct_at, slab_tail,
-                                    tail, fused);
-                            nested_fused =
-                                retain_slots_with_tail(
-                                    nested_fields +
-                                        i * struct_count,
-                                    struct_count,
-                                    nested_tail,
-                                    struct_tail,
-                                    nested_fused);
-                            fused =
-                                retain_slots_with_tail(
-                                    slab_fields +
-                                        i * fields +
-                                        struct_at + 1,
-                                    fields - struct_at - 1,
-                                    slab_tail, tail,
-                                    fused);
+                            nested_slab_retain(
+                                nested, nested_count,
+                                slab_fields + i * fields,
+                                fields, i, slab_tail,
+                                tail, &fused);
                         }
                     } else {
                         retain_slots_with_tail(
@@ -1615,6 +1995,7 @@ static FreyaValue array_spine_copy_mapped(
                             slab_tail, tail, 0);
                     }
                 }
+                slab_plan_pool_free(&pool);
                 clone.array->length = length;
                 if (kind == SPINE_INSERT) {
                     /* The element descriptors land in
@@ -2249,14 +2630,18 @@ static FreyaValue option_result(FreyaVm *vm, size_t aux, int some,
    their payload slots into the tail of the snapshot
    allocation instead of retaining behind a private slot
    per entry, and every other slot retains into its own
-   storage. A snapshot of structures of one declaration
-   lands on a fresh slab of its own instead, as a spine
-   copy of a structure array does: two heap objects
-   however many structures it holds, the fields copied
-   in insertion order and retained in place across the
-   slab, every range or nested-enumeration field fusing
-   into the slab tail. A mixed snapshot, and a count
-   past the slab distance bound, keeps the gather. */
+   storage. A snapshot of structures of one declaration,
+   or of tuples of one length, lands on a fresh slab of
+   its own instead, as a spine copy of such an array
+   does: two heap objects however many values it holds,
+   the fields copied in insertion order and retained in
+   place across the slab, every range or
+   nested-enumeration field fusing into the slab tail,
+   and every uniform tuple or structure field on a
+   nested slab of its own, one level down included, as
+   the nested slab plans above land them. A mixed
+   snapshot, a single tuple, and a count past the slab
+   distance bound keep the gather. */
 static FreyaValue collection_snapshot(const FreyaValue *receiver,
                                       size_t offset) {
     size_t count = collection_count(receiver);
@@ -2269,43 +2654,81 @@ static FreyaValue collection_snapshot(const FreyaValue *receiver,
     FreyaValue *tail_slots = NULL;
     FreyaValue result;
     if (count > 0) {
-        /* The structure slab prescan: the first live
-           slot names the declaration, every live slot
-           must carry it, and the tail counts the range
-           and nested-enumeration fields across every
-           structure, as in the spine copy. */
+        /* The slab prescan: the first live slot names
+           the shape, every live slot must carry it,
+           and the tail counts the range and
+           nested-enumeration fields across every
+           value, as in the spine copy. */
+        FreyaTypeKind kind = FREYA_TYPE_VOID;
         const FreyaIrStructDecl *decl = NULL;
         size_t fields = 0;
         int uniform = 1;
         for (i = 0; uniform && i < used; i++) {
             const FreyaValue *slot;
+            const FreyaValue *slot_fields;
             size_t j;
             if (entry_is_tombstone(&source[i * stride])) {
                 continue;
             }
             slot = &source[i * stride + offset];
-            if (slot->kind != FREYA_TYPE_STRUCT ||
-                (decl != NULL &&
-                 slot->struct_decl != decl)) {
+            if (kind == FREYA_TYPE_VOID) {
+                if (slot->kind == FREYA_TYPE_STRUCT) {
+                    kind = FREYA_TYPE_STRUCT;
+                    decl = slot->struct_decl;
+                    fields = decl->fields.count;
+                } else if (slot->kind == FREYA_TYPE_TUPLE &&
+                           count >= 2) {
+                    kind = FREYA_TYPE_TUPLE;
+                    fields = slot->tuple_length;
+                } else {
+                    uniform = 0;
+                    break;
+                }
+            } else if (slot->kind != kind ||
+                       (kind == FREYA_TYPE_TUPLE
+                            ? slot->tuple_length != fields
+                            : slot->struct_decl != decl)) {
                 uniform = 0;
                 break;
             }
-            decl = slot->struct_decl;
-            fields = decl->fields.count;
+            slot_fields = slab_value_fields(slot);
             for (j = 0; j < fields; j++) {
                 if (freya_value_enum_tail_candidate(
-                        &slot->struct_fields[j])) {
+                        &slot_fields[j])) {
                     tail++;
                 }
             }
         }
-        if (uniform && decl != NULL &&
+        if (uniform && kind != FREYA_TYPE_VOID &&
             (fields == 0 ||
-             count <= (size_t)INT32_MAX / fields)) {
+             count <= (kind == FREYA_TYPE_TUPLE
+                           ? (size_t)UINT32_MAX
+                           : (size_t)INT32_MAX) /
+                          fields)) {
             FreyaValue *slab_fields = NULL;
-            result = freya_value_struct_array(
-                decl, count, tail, count, &slab_fields,
-                &tail_slots);
+            SlabPlanPool pool;
+            NestedSlabPlan *nested = NULL;
+            size_t nested_count = 0;
+            size_t *indices = slab_live_indices(
+                source, used, stride, count);
+            SlabEntrySource entry_source;
+            entry_source.entries = source;
+            entry_source.stride = stride;
+            entry_source.offset = offset;
+            entry_source.indices = indices;
+            slab_plan_pool_init(&pool);
+            nested_slab_prescan(&pool,
+                                slab_entry_slot_source,
+                                &entry_source, count,
+                                fields, 1, &nested,
+                                &nested_count);
+            result = kind == FREYA_TYPE_TUPLE
+                         ? freya_value_tuple_array(
+                               count, fields, tail, count,
+                               &slab_fields, &tail_slots)
+                         : freya_value_struct_array(
+                               decl, count, tail, count,
+                               &slab_fields, &tail_slots);
             if (fields > 0) {
                 for (i = 0; i < used; i++) {
                     if (entry_is_tombstone(
@@ -2313,15 +2736,37 @@ static FreyaValue collection_snapshot(const FreyaValue *receiver,
                         continue;
                     }
                     memcpy(slab_fields + at * fields,
-                           source[i * stride + offset]
-                               .struct_fields,
+                           slab_value_fields(
+                               &source[i * stride +
+                                       offset]),
                            fields * sizeof *slab_fields);
                     at++;
                 }
-                retain_slots_with_tail(
-                    slab_fields, count * fields, tail_slots,
-                    tail, 0);
+                nested_slab_allocate(nested, nested_count,
+                                     count, slab_fields,
+                                     fields);
+                if (nested_count > 0) {
+                    size_t fused = 0;
+                    size_t dest;
+                    nested_slab_prepare(
+                        nested, nested_count,
+                        slab_entry_slot_source,
+                        &entry_source, count);
+                    for (dest = 0; dest < count; dest++) {
+                        nested_slab_retain(
+                            nested, nested_count,
+                            slab_fields + dest * fields,
+                            fields, dest, tail_slots,
+                            tail, &fused);
+                    }
+                } else {
+                    retain_slots_with_tail(
+                        slab_fields, count * fields,
+                        tail_slots, tail, 0);
+                }
             }
+            free(indices);
+            slab_plan_pool_free(&pool);
             return result;
         }
         tail = 0;
@@ -2364,32 +2809,38 @@ static FreyaValue collection_snapshot(const FreyaValue *receiver,
    instead of a tuple allocation per entry on top of the
    array, and a range or nested-enumeration key or value
    fuses its payload slot into the slab tail instead of
-   retaining behind a private slot per entry. Values that
-   are structures of one declaration land on a second slab
-   of their own instead of a private field allocation per
-   value, as a values snapshot and a map clone land them:
-   three heap objects however many entries the snapshot
-   holds, the descriptors strided into the tuple fields,
-   every range or nested-enumeration field fusing into
-   the structure slab tail, the fields copied and retained
-   entry by entry at each value's own turn. Both slabs are
-   new storage, never the source storage, so a place write
-   through the snapshot lands in the snapshot alone, and a
-   tuple moved out by pop or remove keeps both slabs alive
-   through its own release, the last sibling pooling each.
-   The entry slots copy into the tuple slab in bulk - one
-   memcpy for a dense map, a pair gather over tombstones -
-   and retain in place in the same key-then-value order
-   the per-entry tuples retained them, scalars untouched
-   in the copy; the snapshot is named by nothing else
-   until it returns, so a collection an allocating retain
+   retaining behind a private slot per entry. A key or a
+   value that is a tuple of one length or a structure of
+   one declaration in every entry lands on a slab of its
+   own instead of a private field allocation per entry,
+   and every uniform field of those one level down, as
+   the nested slab plans above land them over the entry
+   pair: the array, the tuple slab, and one slab per
+   uniform field position however many entries the
+   snapshot holds, the descriptors strided into the
+   tuple fields, every range or nested-enumeration field
+   fusing into its slab tail, the fields copied and
+   retained entry by entry at each field's own turn so
+   the key-then-value retain order is the bulk order.
+   Every slab is new storage, never the source storage,
+   so a place write through the snapshot lands in the
+   snapshot alone, and a tuple moved out by pop or
+   remove keeps every slab it names alive through its
+   own release, the last sibling pooling each. The entry
+   slots copy into the tuple slab in bulk - one memcpy
+   for a dense map, a pair gather over tombstones - and
+   retain in place in the same key-then-value order the
+   per-entry tuples retained them, scalars untouched in
+   the copy; the snapshot is named by nothing else until
+   it returns, so a collection an allocating retain
    triggers cannot walk the copied fields, and the map
-   keeps every entry live until its retain lands. A mixed
-   value shape, a single entry, and a count past either
-   slab distance bound keep the bulk retain, and a count
-   past the tuple slab bound - a map past two billion
-   entries, over 128 GiB of entry slots - keeps the
-   per-entry tuples. */
+   keeps every entry live until its retain lands. A
+   mixed key or value shape, a single entry, and a
+   count past a slab distance bound keep the bulk
+   retain for that field, and a count past the tuple
+   slab bound - a map past two billion entries, over
+   128 GiB of entry slots - keeps the per-entry
+   tuples. */
 static FreyaValue collection_entries_snapshot(
     const FreyaValue *receiver) {
     size_t count = collection_count(receiver);
@@ -2397,13 +2848,14 @@ static FreyaValue collection_entries_snapshot(
     size_t at = 0;
     size_t i;
     size_t tail = 0;
-    size_t struct_tail = 0;
-    size_t slab_fields = 0;
-    const FreyaIrStructDecl *slab_decl = NULL;
-    int uniform = count >= 2;
     FreyaValue *fields = NULL;
     FreyaValue *tail_slots = NULL;
     FreyaValue result;
+    SlabPlanPool pool;
+    NestedSlabPlan *nested = NULL;
+    size_t nested_count = 0;
+    size_t *indices;
+    SlabEntrySource entry_source;
     /* The shell never moves and no mutation runs during a
        retain, so the entries base is stable across the
        allocating retains below, as in the clone spine. */
@@ -2424,47 +2876,26 @@ static FreyaValue collection_entries_snapshot(
         return result;
     }
     for (i = 0; i < used; i++) {
-        const FreyaValue *value;
         if (entry_is_tombstone(&source[i * 2])) {
             continue;
         }
         if (freya_value_enum_tail_candidate(&source[i * 2])) {
             tail++;
         }
-        value = &source[i * 2 + 1];
-        if (freya_value_enum_tail_candidate(value)) {
+        if (freya_value_enum_tail_candidate(
+                &source[i * 2 + 1])) {
             tail++;
         }
-        /* The structure slab prescan, as in the clone
-           spine: the first live value names the
-           declaration, every live value must carry it,
-           and the tail counts the range and
-           nested-enumeration fields across every value
-           while the shape stays uniform. */
-        if (uniform) {
-            size_t j;
-            if (value->kind != FREYA_TYPE_STRUCT ||
-                (slab_decl != NULL &&
-                 value->struct_decl != slab_decl)) {
-                uniform = 0;
-                slab_decl = NULL;
-                struct_tail = 0;
-            } else {
-                slab_decl = value->struct_decl;
-                slab_fields = slab_decl->fields.count;
-                for (j = 0; j < slab_fields; j++) {
-                    if (freya_value_enum_tail_candidate(
-                            &value->struct_fields[j])) {
-                        struct_tail++;
-                    }
-                }
-            }
-        }
     }
-    if (slab_decl != NULL && slab_fields > 0 &&
-        count > (size_t)INT32_MAX / slab_fields) {
-        slab_decl = NULL;
-    }
+    indices = slab_live_indices(source, used, 2, count);
+    entry_source.entries = source;
+    entry_source.stride = 2;
+    entry_source.offset = 0;
+    entry_source.indices = indices;
+    slab_plan_pool_init(&pool);
+    nested_slab_prescan(&pool, slab_entry_pair_source,
+                        &entry_source, count, 2, 1,
+                        &nested, &nested_count);
     result = freya_value_tuple_array(count, 2, tail, count,
                                      &fields, &tail_slots);
     if (used == count) {
@@ -2482,48 +2913,26 @@ static FreyaValue collection_entries_snapshot(
             at++;
         }
     }
-    if (slab_decl != NULL) {
-        FreyaValue *slab_slots = NULL;
-        FreyaValue *struct_tail_slots = NULL;
-        size_t fused_key = 0;
-        size_t fused_field = 0;
-        size_t dest = 0;
-        /* The descriptors overwrite the copied value
-           slots; the source fields copy across entry
-           by entry below, each key retaining first and
-           the value fields retaining at the value's
-           own turn, so the retain order is the bulk
-           order and no source field pointer is read
-           after its descriptor lands, as in the clone
-           spine. A structure value is never a tuple
-           tail candidate, so the tuple tail holds key
-           payloads alone. */
-        freya_value_struct_slab(slab_decl, count,
-                                struct_tail, fields + 1, 2,
-                                &slab_slots,
-                                &struct_tail_slots);
-        for (i = 0; i < used; i++) {
-            if (entry_is_tombstone(&source[i * 2])) {
-                continue;
-            }
-            fused_key = retain_slots_with_tail(
-                &fields[dest * 2], 1, tail_slots, tail,
-                fused_key);
-            if (slab_fields > 0) {
-                memcpy(slab_slots + dest * slab_fields,
-                       source[i * 2 + 1].struct_fields,
-                       slab_fields * sizeof *slab_slots);
-                fused_field = retain_slots_with_tail(
-                    slab_slots + dest * slab_fields,
-                    slab_fields, struct_tail_slots,
-                    struct_tail, fused_field);
-            }
-            dest++;
+    if (nested_count > 0) {
+        size_t fused = 0;
+        size_t dest;
+        nested_slab_allocate(nested, nested_count, count,
+                             fields, 2);
+        nested_slab_prepare(nested, nested_count,
+                            slab_entry_pair_source,
+                            &entry_source, count);
+        for (dest = 0; dest < count; dest++) {
+            nested_slab_retain(
+                nested, nested_count,
+                fields + dest * 2, 2, dest, tail_slots,
+                tail, &fused);
         }
     } else {
         retain_slots_with_tail(fields, count * 2,
                                tail_slots, tail, 0);
     }
+    free(indices);
+    slab_plan_pool_free(&pool);
     return result;
 }
 
