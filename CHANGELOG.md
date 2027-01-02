@@ -220,6 +220,12 @@ the current forms.
   allocation instead of a private field allocation per
   tuple. Values, evaluation order, and ownership are
   unchanged.
+- A `Maybe` or `Result` `map` or `and_then` callback
+  splices in JIT-compiled code instead of entering the
+  core-method helper and a synchronous callback frame
+  on every present call; an absent receiver still never
+  calls the callback, and error, defer, finalizer, and
+  recursion-limit behavior are unchanged.
 
 ## 0.1.1
 

@@ -802,6 +802,55 @@ static void emit_closure_inline(Gen *gen, const FreyaChunk *chunk,
 static size_t emit_sort_guard_active_jcc(Gen *gen);
 static void emit_store_top_rcx(Gen *gen);
 
+/* Map or and_then splice entry at a flagged
+   CALL_CORE_METHOD (inline_check 10, proof in inline.c):
+   fall through into the generated variant branch only
+   with no finalizer queued, no sort comparator guard
+   active, an enumeration receiver, and a function
+   callback, the operands untouched for the scratch
+   stores. Every other shape takes the shared core-method
+   helper, which drains before and after exactly as the
+   unrewritten instruction did, and lands past the
+   generated sequence with the result where the sequence
+   leaves it. */
+static void emit_core_map_entry(Gen *gen, const FreyaChunk *chunk,
+                                size_t offset, size_t locals,
+                                long depth,
+                                const FreyaJitInlined *inlined) {
+    const FreyaJitInlineSite *site = &inlined->sites[offset];
+    uint16_t method = freya_jit_read_u16(chunk, offset + 1);
+    uint16_t argc = freya_jit_read_u16(chunk, offset + 3);
+    uint16_t writeback = freya_jit_read_u16(chunk, offset + 5);
+    uint16_t aux = freya_jit_read_u16(chunk, offset + 7);
+    size_t miss[4];
+    size_t done;
+    size_t i;
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x38);
+    /* mov rax, [rbx+56] (finalizers pointer) */
+    EMIT(gen, 0x48, 0x83, 0x38, 0x00);
+    /* cmp qword [rax], 0 */
+    miss[0] = emit_jcc(gen, 0x85); /* jne helper */
+    miss[1] = emit_sort_guard_active_jcc(gen);
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xc0, FREYA_TYPE_ENUM);
+    /* cmp dword [r12-64], enumeration (receiver kind) */
+    miss[2] = emit_jcc(gen, 0x85); /* jne helper */
+    EMIT(gen, 0x41, 0x83, 0x7c, 0x24, 0xe0, FREYA_TYPE_FUNCTION);
+    /* cmp dword [r12-32], function (callback kind) */
+    miss[3] = emit_jcc(gen, 0x85); /* jne helper */
+    done = emit_jmp(gen);
+    for (i = 0; i < 4; i++) {
+        patch_here(gen, miss[i]);
+    }
+    emit_helper_call(
+        gen, (uintptr_t)&freya_jit_op_core_method,
+        (uint64_t)method | ((uint64_t)argc << 16) |
+            ((uint64_t)writeback << 32) | ((uint64_t)aux << 48),
+        offset, locals, depth);
+    EMIT(gen, 0xe9);
+    freya_jit_emit_jump_to(gen, site->end_offset);
+    patch_here(gen, done);
+}
+
 /* Snapshot-retain the heap fields of a borrowed concrete
    self (proof in inline.c) into the inline locals right
    after the self slot, in field order, exactly the
@@ -4655,6 +4704,26 @@ FreyaJitCode *freya_jit_compile_general(
                 /* dec qword [rax] */
                 break;
             }
+            if (inlined != NULL &&
+                inlined->inline_check[offset] == 11) {
+                /* Map or and_then splice join: drain any
+                   finalizer the scratch releases queued
+                   before the next instruction observes the
+                   program, exactly as the core-method
+                   helper finish drain would. The result
+                   stays on the operand stack. */
+                size_t skip_drain;
+                EMIT(&gen, 0x48, 0x8b, 0x43, 0x38);
+                /* mov rax, [rbx+56] (finalizers pointer) */
+                EMIT(&gen, 0x48, 0x83, 0x38, 0x00);
+                /* cmp qword [rax], 0 */
+                skip_drain = emit_jcc(&gen, 0x84); /* je skip */
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_drain, 0,
+                    offset, locals, depth);
+                patch_here(&gen, skip_drain);
+                break;
+            }
             emit_push_scalar(&gen, FREYA_TYPE_VOID, 0);
             break;
         case FREYA_OPCODE_TRUE:
@@ -5365,7 +5434,11 @@ FreyaJitCode *freya_jit_compile_general(
             }
             break;
         case FREYA_OPCODE_CALL_CORE_METHOD:
-            if (!emit_collection_probe_inline(
+            if (inlined != NULL &&
+                inlined->inline_check[offset] == 10) {
+                emit_core_map_entry(&gen, chunk, offset, locals,
+                                    depth, inlined);
+            } else if (!emit_collection_probe_inline(
                     &gen, program, chunk, offset, locals, depth,
                     (int)freya_jit_read_u16(chunk, offset + 1)) &&
                 !emit_collection_cold_inline(

@@ -656,16 +656,25 @@ static void test_bitwise_shift_differential(void) {
 
 /* Heap differential: forced JIT must agree with the VM and the heap
    functions must actually compile (main plus at least one more
-   function), never silently fall back. */
-static void expect_heap_differential(const char *source) {
+   function), never silently fall back. A program whose callees all
+   splice into main, map callback included, compiles and enters
+   main alone; that program states its own minimum. */
+static void expect_heap_differential_min(const char *source,
+                                         size_t minimum) {
     RunResult jit = run_source_options(source, 1, 1);
     TEST_ASSERT_EQUAL_INT_MESSAGE(0, jit.status, jit.diagnostics);
 #if FREYA_JIT_SUPPORTED
-    TEST_ASSERT_TRUE_MESSAGE(jit.stats.jit_compiled >= 2,
+    TEST_ASSERT_TRUE_MESSAGE(jit.stats.jit_compiled >= minimum,
                              "heap functions did not compile");
-    TEST_ASSERT_TRUE(jit.stats.jit_calls >= 2);
+    TEST_ASSERT_TRUE(jit.stats.jit_calls >= minimum);
+#else
+    (void)minimum;
 #endif
     expect_differential(source);
+}
+
+static void expect_heap_differential(const char *source) {
+    expect_heap_differential_min(source, 2);
 }
 
 static void test_heap_strings_arrays_structs_tuples(void) {
@@ -687,7 +696,9 @@ static void test_heap_strings_arrays_structs_tuples(void) {
 }
 
 static void test_heap_enums_option_result_propagation(void) {
-    expect_heap_differential(
+    /* Every callee splices into main, the map callback
+       included, so main alone compiles and enters. */
+    expect_heap_differential_min(
         "PRIVATE ENUMERATION Shape:\n"
         "\tCircle(float)\n"
         "\tRect((float, float))\n"
@@ -724,7 +735,8 @@ static void test_heap_enums_option_result_propagation(void) {
         "\tprint(quarter(6).value_or(-1))\n"
         "\tIMMUTABLE VALUE VARIABLE maybe: Maybe OF string = Some(\"x\")\n"
         "\tprint(maybe.map(ANONYMOUS FUNCTION (IMMUTABLE VALUE s: string) RETURNS IMMUTABLE VALUE string THEN s + s).value_or(\"?\"))\n"
-        "END FUNCTION main\n");
+        "END FUNCTION main\n",
+        1);
 }
 
 static void test_heap_maps_sets(void) {

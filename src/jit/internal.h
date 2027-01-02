@@ -29,8 +29,9 @@ int freya_jit_analyze(const FreyaCompiledProgram *program,
    dispatch uses for on-stack replacement loop heads. Both are
    NULL for the scalar form, whose emitter needs neither. */
 /* One guarded splice site, recorded at the flagged
-   CALL_VALUE or CALL_DYNAMIC offset in the transformed
-   chunk: the candidate callee the guard checks the value
+   CALL_VALUE, CALL_DYNAMIC, or map and and_then
+   CALL_CORE_METHOD offset in the transformed chunk: the
+   candidate callee the guard checks the value
    against, its capture count (closure sites), the inline
    locals base its arguments and captures bind into, and
    the transformed offset just past the splice exit, where
@@ -60,9 +61,19 @@ int freya_jit_analyze(const FreyaCompiledProgram *program,
    with a borrowed mutable self (the concrete value moves
    into the inline self slot instead of being retained as
    a copy, under the proof in inline.c), 9 borrowed
-   dynamic splice exit. A borrowed site also records
-   borrow_decl, the concrete structure declaration the
-   guard checks the self value against; NULL elsewhere. */
+   dynamic splice exit, 10 Maybe and Result map and
+   and_then core-method splice entry (the operands stay
+   on the fallthrough into the generated variant branch;
+   a queued finalizer, an active sort-comparator guard, a
+   non-enumeration receiver, or a non-function callback
+   takes the shared core-method helper and lands at the
+   site end_offset, past the generated sequence), 11
+   generated finalizer drain check after that sequence (a
+   VOID byte the emitters turn into the drain alone, the
+   result staying on the operand stack). A borrowed site
+   also records borrow_decl, the concrete structure
+   declaration the guard checks the self value against;
+   NULL elsewhere. */
 typedef struct {
     int32_t candidate;
     uint32_t captures;
@@ -175,9 +186,11 @@ int freya_jit_inline_general_callees(
 /* Closure and trait method candidate provenance
    (provenance.c): per caller bytecode offset, up to
    FREYA_JIT_INLINE_MAX_CANDIDATES distinct candidate
-   closure callees at a CALL_VALUE and trait methods at
-   a CALL_DYNAMIC, most frequent filling first, or -1
-   where no candidate is named. The run-time guards at each
+   closure callees at a CALL_VALUE, candidate callbacks
+   at a Maybe or Result map or and_then core method, and
+   trait methods at a CALL_DYNAMIC, most frequent filling
+   first, or -1 where no candidate is named. The run-time
+   guards at each
    splice site are the authority; a candidate only has
    to be right often enough to name a hot callee.
    Returns 0 and NULL arrays when no candidate array is

@@ -275,6 +275,7 @@ void test_regression_290_fused_construction(void);
 void test_regression_291_callback_variable_provenance(void);
 void test_regression_292_cow_spine_insert_remove_reverse(
     void);
+void test_regression_293_core_map_splice(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -552,5 +553,6 @@ int main(void) {
     RUN_TEST(test_regression_291_callback_variable_provenance);
     RUN_TEST(
         test_regression_292_cow_spine_insert_remove_reverse);
+    RUN_TEST(test_regression_293_core_map_splice);
     return UNITY_END();
 }
