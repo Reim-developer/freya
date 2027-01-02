@@ -263,6 +263,17 @@ the current forms.
   descriptors alone, and a value moved out by `remove`
   or a replacing `insert` keeps the slab alive through
   its own release.
+- An `entries()` snapshot of a map whose values are
+  structures of one declaration lands those values on
+  one slab allocation of their own instead of a private
+  field allocation per value, beside the tuple slab the
+  snapshot already carried, with range and
+  nested-enumeration fields fusing into the structure
+  slab tail. Values, evaluation order, and ownership
+  are unchanged: both slabs are new storage, a place
+  write through the snapshot lands in the snapshot
+  alone, and a tuple moved out by `pop` or `remove`
+  keeps both slabs alive through its own release.
 - A `map` or `and_then` callback reached through a
   variable, a factory, a parameter, or a container read
   names its payload candidate however many such callers
