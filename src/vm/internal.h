@@ -667,6 +667,20 @@ FreyaValue freya_vm_container_share(const FreyaValue *value);
    tail when the elements are tuples of one length. */
 FreyaValue freya_vm_array_copy(const FreyaValue *source,
                                size_t length);
+/* The copy-on-write insert, remove, and reverse
+   spines, on the same terms: insert copies every
+   element around a void slot at the index for the
+   caller to store the inserted element into, remove
+   copies every element but the one at the index, and
+   reverse copies every element in reverse order. The
+   argument is borrowed and stays alive until the copy
+   returns; the result is owned. */
+FreyaValue freya_vm_array_insert_copy(
+    const FreyaValue *source, size_t at);
+FreyaValue freya_vm_array_remove_copy(
+    const FreyaValue *source, size_t at);
+FreyaValue freya_vm_array_reverse_copy(
+    const FreyaValue *source);
 /* Contents equality for EQUAL and assert_eq/assert_ne:
    containers compare element by element across the bare and
    SHARED forms on an explicit worklist, and a cycle through

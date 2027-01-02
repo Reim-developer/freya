@@ -213,6 +213,13 @@ the current forms.
   set operations, string handling, and allocation
   elision. Semantics, diagnostics, and observable
   behavior are unchanged.
+- The copy-on-write `insert`, `remove`, and `reverse`
+  of a bare array copy the spine in bulk, as the clone,
+  `push`, `pop`, and `sort` copies already did, and an
+  array of tuples of one length lands on one slab
+  allocation instead of a private field allocation per
+  tuple. Values, evaluation order, and ownership are
+  unchanged.
 
 ## 0.1.1
 

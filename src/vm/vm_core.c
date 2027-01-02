@@ -1883,16 +1883,8 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             args[0] = freya_value_void();
             break;
         }
-        grown = freya_value_array(length + 1);
-        for (i = 0; i < at; i++) {
-            grown.array->items[i] =
-                freya_value_retain(receiver.array->items[i]);
-        }
+        grown = freya_vm_array_insert_copy(&receiver, at);
         grown.array->items[at] = freya_value_retain(args[2]);
-        for (i = at; i < length; i++) {
-            grown.array->items[i + 1] =
-                freya_value_retain(receiver.array->items[i]);
-        }
         result = grown;
         break;
     }
@@ -1901,7 +1893,6 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         size_t at;
         size_t length = freya_array_length(&receiver);
         FreyaValue shrunk;
-        size_t write = 0;
         if (index < 0 || (uint64_t)index >= length) {
             result = freya_vm_option_value(vm, aux, 0, freya_value_void());
             if (!freya_value_is_shared(&receiver) &&
@@ -1936,13 +1927,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             result = freya_vm_option_value(vm, aux, 1, removed);
             break;
         }
-        shrunk = freya_value_array(length - 1);
-        for (i = 0; i < length; i++) {
-            if (i != at) {
-                shrunk.array->items[write++] =
-                    freya_value_retain(receiver.array->items[i]);
-            }
-        }
+        shrunk = freya_vm_array_remove_copy(&receiver, at);
         result = freya_vm_option_value(
             vm, aux, 1, freya_value_retain(receiver.array->items[at]));
         args[0] = shrunk;
@@ -2081,12 +2066,7 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             }
             result = freya_value_retain(receiver);
         } else {
-            FreyaValue reversed = freya_value_array(length);
-            for (i = 0; i < length; i++) {
-                reversed.array->items[i] = freya_value_retain(
-                    receiver.array->items[length - 1 - i]);
-            }
-            result = reversed;
+            result = freya_vm_array_reverse_copy(&receiver);
         }
         break;
     }
