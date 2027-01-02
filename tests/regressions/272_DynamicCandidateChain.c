@@ -216,19 +216,19 @@ void test_regression_272_dynamic_candidate_chain(void) {
             "1600080000\n",
             hot.output);
 #if FREYA_JIT_SUPPORTED
-        /* Main, the eight factories, and run compile:
-           run splices into main with all eight closures
-           behind the chained guards until the caller
-           budget fills, and the remaining run calls
-           enter the compiled run, whose own splice
-           carries the same chain. No closure compiles
-           on its own. */
+        /* Main and run compile: the eight factories
+           splice into main, run splices into main with
+           all eight closures behind the chained guards
+           until the caller budget fills, and the
+           remaining run calls enter the compiled run,
+           whose own splice carries the same chain. No
+           factory or closure compiles on its own. */
         TEST_ASSERT_EQUAL_UINT_MESSAGE(
-            10, hot.stats.jit_compiled,
+            2, hot.stats.jit_compiled,
             "fifth to eighth closure filling was not "
             "spliced");
-        /* The eight factory calls and the run calls past
-           the caller budget are the only native entries. */
+        /* The run calls past the caller budget are the
+           only native entries. */
         TEST_ASSERT_TRUE_MESSAGE(
             hot.stats.jit_calls < 20,
             "fifth to eighth closure filling still "
@@ -471,11 +471,12 @@ void test_regression_272_dynamic_candidate_chain(void) {
             "1600080000\n",
             hot.output);
 #if FREYA_JIT_SUPPORTED
-        /* Main, the eight factories, run, and the large
-           closure compile; the other seven closures
-           splice and never compile on their own. */
+        /* Main, run, and the large closure compile; the
+           eight factories splice into main and the other
+           seven closures splice and never compile on
+           their own. */
         TEST_ASSERT_EQUAL_UINT_MESSAGE(
-            11, hot.stats.jit_compiled,
+            3, hot.stats.jit_compiled,
             "sixth to eighth candidate did not splice "
             "around the skipped large candidate");
 #endif

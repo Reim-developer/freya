@@ -232,13 +232,13 @@ void test_regression_274_guard_order_profile(void) {
             "1\n2\n3\n4\n5\n6\n7\n8\n9\n1800090000\n",
             hot.output);
 #if FREYA_JIT_SUPPORTED
-        /* Main, the nine factories, and run compile,
-           and the evicted eighth closure compiles for
-           its cold helper call; the frequent ninth
-           closure splices and never compiles on its
-           own. */
+        /* Main and run compile, the nine factories
+           splice into main, and the evicted eighth
+           closure compiles for its cold helper call; the
+           frequent ninth closure splices and never
+           compiles on its own. */
         TEST_ASSERT_EQUAL_UINT_MESSAGE(
-            12, hot.stats.jit_compiled,
+            3, hot.stats.jit_compiled,
             "frequent ninth closure filling was not "
             "spliced");
         TEST_ASSERT_TRUE_MESSAGE(

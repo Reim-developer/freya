@@ -248,6 +248,16 @@ the current forms.
   to, instead of a bounded rescan per parameter search
   that left a later hot caller guard-missing on every
   call.
+- A factory function that creates and returns a closure
+  splices into its caller instead of paying a native
+  frame per created closure: closure creation takes its
+  capture values from the operand stack and names no
+  frame, so a direct or method factory, a
+  closure-creating callback, and a `map` or `and_then`
+  callback creating a closure all splice under the same
+  guard, depth count, and exit release as any other
+  body. Capture modes, writeback, error spans, defer
+  order, and the recursion limit are unchanged.
 
 ## 0.1.1
 

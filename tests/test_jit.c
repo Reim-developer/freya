@@ -762,7 +762,10 @@ static void test_heap_maps_sets(void) {
 }
 
 static void test_heap_closures_cells(void) {
-    expect_heap_differential(
+    /* The factory and apply splice into main and both
+       closures splice at their call sites, so main alone
+       compiles and enters. */
+    expect_heap_differential_min(
         "PRIVATE FUNCTION make_counter(IMMUTABLE VALUE start: integer) RETURNS IMMUTABLE VALUE Function() RETURNS IMMUTABLE VALUE integer:\n"
         "\tMUTABLE VALUE VARIABLE count: integer = start\n"
         "\tRETURN ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE count () RETURNS IMMUTABLE VALUE integer:\n"
@@ -781,7 +784,7 @@ static void test_heap_closures_cells(void) {
         "\tprint(apply(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE suffix (IMMUTABLE VALUE s: string) RETURNS IMMUTABLE VALUE string THEN s + suffix, \"hi\"))\n"
         "\tBIND \"?\" TO suffix\n"
         "\tprint(apply(ANONYMOUS FUNCTION CAPTURE MUTABLE VALUE suffix (IMMUTABLE VALUE s: string) RETURNS IMMUTABLE VALUE string THEN s + suffix, \"hi\"))\n"
-        "END FUNCTION main\n");
+        "END FUNCTION main\n", 1);
 }
 
 static void test_heap_methods_writeback(void) {
