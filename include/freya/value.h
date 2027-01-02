@@ -186,7 +186,14 @@
  *   its own tail there. The slab is new storage, never
  *   the source storage a copy was made from, so a place
  *   write through a slab structure lands in that
- *   structure alone.
+ *   structure alone. The descriptors may land in
+ *   any strided slots their owner keeps - array
+ *   items, or the value slots of a cloned map whose
+ *   values are structures of one declaration - and
+ *   the slab follows the descriptors, never the
+ *   container allocation, so container growth,
+ *   compaction, and sharing move descriptors alone
+ *   and never repoint a field.
  * - Reference cycles are collected automatically by the cycle
  *   collector in freya/gc.h (Bacon-Rajan trial deletion) on top of
  *   the counts: acyclic objects still free deterministically at
@@ -709,6 +716,30 @@ FreyaValue freya_value_struct_array(
     const FreyaIrStructDecl *decl, size_t count,
     size_t tail, size_t capacity,
     FreyaValue **fields_out, FreyaValue **tail_out);
+/* The slab of freya_value_struct_array without the
+   array: count structure descriptors of one
+   declaration land in the strided slots at
+   descriptors, sharing one slab allocation for
+   every structure's fields, with tail further slots
+   past the fields for fused range and
+   nested-enumeration field payloads. *fields_out
+   receives the slab field slots, count * fields
+   uninitialized values in structure order, and
+   *tail_out the tail slots, likewise
+   uninitialized, or NULL when tail is zero; the
+   caller fills every field and fuses every tail
+   slot before any descriptor escapes or any
+   allocation can collect. A count of zero
+   allocates nothing and leaves both outputs NULL.
+   The caller keeps count * fields below the slab
+   distance bound, as for freya_value_struct_array,
+   and owns exactly the count descriptor references
+   the slab header counts. */
+void freya_value_struct_slab(
+    const FreyaIrStructDecl *decl, size_t count,
+    size_t tail, FreyaValue *descriptors,
+    size_t descriptor_stride, FreyaValue **fields_out,
+    FreyaValue **tail_out);
 FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
                             FreyaValue payload); /* takes payload */
 /* Whether this enum carries its single-word payload inline

@@ -251,6 +251,18 @@ the current forms.
   storage, a place write through the copy lands in the
   copy alone, and a structure moved out keeps the slab
   alive through its own release.
+- A clone of a map whose values are structures of one
+  declaration - the copy-on-write write, `clone()`, and
+  the shared conversion alike - lands those values on
+  one slab allocation instead of a private field
+  allocation per value, with range and
+  nested-enumeration fields fusing into the slab tail.
+  Values, evaluation order, and ownership are
+  unchanged: the slab is new storage following the
+  value descriptors, so growth and compaction move
+  descriptors alone, and a value moved out by `remove`
+  or a replacing `insert` keeps the slab alive through
+  its own release.
 - A `map` or `and_then` callback reached through a
   variable, a factory, a parameter, or a container read
   names its payload candidate however many such callers
