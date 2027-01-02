@@ -148,6 +148,8 @@ static void defer_push(FreyaVm *vm, FreyaValue closure,
     record->locals_end = locals_end;
     record->operand_base = operand_base;
     record->owner = vm->frame_count;
+    record->cleanup = -1;
+    record->capture_count = 0;
 }
 
 void freya_vm_defer_push_segment(FreyaVm *vm, FreyaValue closure,
@@ -155,6 +157,60 @@ void freya_vm_defer_push_segment(FreyaVm *vm, FreyaValue closure,
                                  size_t locals_end,
                                  size_t operand_base) {
     defer_push(vm, closure, watermark, locals_end, operand_base);
+}
+
+void freya_vm_defer_push_inline(FreyaVm *vm, int32_t cleanup,
+                                uint32_t capture_count,
+                                size_t watermark,
+                                size_t locals_end,
+                                size_t operand_base) {
+    FreyaVmDefer *record;
+    uint32_t i;
+    if (vm->defer_count == vm->defer_capacity) {
+        vm->defer_capacity =
+            vm->defer_capacity == 0 ? 8 : vm->defer_capacity * 2;
+        vm->defers = (FreyaVmDefer *)freya_vm_xrealloc(
+            vm->defers, vm->defer_capacity * sizeof *vm->defers);
+    }
+    record = &vm->defers[vm->defer_count++];
+    record->closure = freya_value_void();
+    record->watermark = watermark;
+    record->locals_end = locals_end;
+    record->operand_base = operand_base;
+    record->owner = vm->frame_count;
+    record->cleanup = cleanup;
+    record->capture_count = capture_count;
+    for (i = 0; i < capture_count; i++) {
+        record->captures[i] =
+            vm->stack[vm->stack_count - capture_count + i];
+    }
+    vm->stack_count -= capture_count;
+}
+
+/* The closure a record runs: itself in the closure form, or
+   materialized from the inline captures at the point a
+   consumer cannot bind them directly. The captures move
+   into the closure array with their reference counts
+   unchanged, exactly the closure registration built, so
+   the call, its capture binding, and the closure release
+   after it order as the closure form orders them. */
+static FreyaValue defer_record_closure(FreyaVmDefer *record) {
+    FreyaValue closure;
+    uint32_t i;
+    if (record->cleanup < 0) {
+        return record->closure;
+    }
+    closure = freya_value_heap(FREYA_TYPE_FUNCTION,
+                               record->capture_count + 1);
+    closure.array->items[0] =
+        freya_value_integer(record->cleanup);
+    for (i = 0; i < record->capture_count; i++) {
+        closure.array->items[i + 1] = record->captures[i];
+        record->captures[i] = freya_value_void();
+    }
+    record->cleanup = -1;
+    record->capture_count = 0;
+    return closure;
 }
 
 FreyaValue freya_vm_defers_pack(FreyaVm *vm) {
@@ -165,7 +221,12 @@ FreyaValue freya_vm_defers_pack(FreyaVm *vm) {
     }
     packed = freya_value_array_raw(vm->defer_count * 2);
     for (i = 0; i < vm->defer_count; i++) {
-        packed.array->items[i * 2] = vm->defers[i].closure;
+        /* The packed form is closure/watermark pairs: an
+           inline record materializes its closure here, at
+           the suspend point, so the suspended frame and
+           its drop finalizer see the closure form. */
+        packed.array->items[i * 2] =
+            defer_record_closure(&vm->defers[i]);
         packed.array->items[i * 2 + 1] =
             freya_value_integer((int64_t)vm->defers[i].watermark);
     }
@@ -206,6 +267,8 @@ void freya_vm_defers_unpack_into(FreyaVm *vm, FreyaValue packed,
         vm->defers[i].locals_end = (size_t)-1;
         vm->defers[i].operand_base = (size_t)-1;
         vm->defers[i].owner = 1;
+        vm->defers[i].cleanup = -1;
+        vm->defers[i].capture_count = 0;
         packed.array->items[i * 2] = freya_value_void();
     }
     vm->defer_count = count;
@@ -402,7 +465,8 @@ void freya_vm_defer_run(FreyaVm *vm, size_t count, FreyaSpan span) {
             }
         }
         cleanup_outcome_before(vm, &outcome);
-        run_cleanup_closure(vm, record.closure, span);
+        run_cleanup_closure(vm, defer_record_closure(&record),
+                            span);
         cleanup_outcome_after(vm, &outcome);
     }
     if (have_preserved) {
@@ -452,20 +516,10 @@ void freya_vm_defer_run_segment(FreyaVm *vm, size_t count,
                                 record.locals_end, &outcome);
         }
         cleanup_outcome_before(vm, &outcome);
-        run_cleanup_closure(vm, record.closure, span);
+        run_cleanup_closure(vm, defer_record_closure(&record),
+                            span);
         cleanup_outcome_after(vm, &outcome);
     }
-}
-
-void freya_vm_defer_discard_to(FreyaVm *vm, size_t scratch) {
-    FreyaValue closure = freya_value_void();
-    FreyaValue old;
-    if (vm->defer_count > 0) {
-        closure = vm->defers[--vm->defer_count].closure;
-    }
-    old = vm->stack[scratch];
-    vm->stack[scratch] = closure;
-    freya_value_release(old);
 }
 
 void freya_vm_defer_unwind_frame(FreyaVm *vm, size_t floor,
@@ -502,7 +556,8 @@ void freya_vm_defer_unwind_frame(FreyaVm *vm, size_t floor,
                                 record.locals_end, &outcome);
         }
         cleanup_outcome_before(vm, &outcome);
-        run_cleanup_closure(vm, record.closure, span);
+        run_cleanup_closure(vm, defer_record_closure(&record),
+                            span);
         cleanup_outcome_after(vm, &outcome);
         /* The cleanup call restored the stack to the
            operand base it entered at; a cleanup that

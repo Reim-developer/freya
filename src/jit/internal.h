@@ -70,10 +70,41 @@ int freya_jit_analyze(const FreyaCompiledProgram *program,
    site end_offset, past the generated sequence), 11
    generated finalizer drain check after that sequence (a
    VOID byte the emitters turn into the drain alone, the
-   result staying on the operand stack). A borrowed site
+   result staying on the operand stack), 12 a spliced
+   body's DEFER_PUSH naming its segment in the site, 13 a
+   generated deferred-cleanup discard at a DEFER_RUN site
+   (the site names the cleanup, its captures, and the
+   inline locals they bind into; the emitters pop the top
+   record, bind an inline record's captures directly, and
+   put a closure record's closure on the operand stack for
+   the flagged splice after it), 14 a proven-local cleanup
+   registration at its MAKE_CLOSURE (the site names the
+   cleanup, its captures, and its segment; the emitters
+   write the record with the captures inline instead of
+   allocating the closure, taking the shared registration
+   helper when a finalizer is queued or the record array
+   is full), 15 the DEFER_PUSH that registration already
+   performed (the emitters emit nothing; no jump may land
+   on it, which the transform proves). A borrowed site
    also records borrow_decl, the concrete structure
    declaration the guard checks the self value against;
    NULL elsewhere. */
+/* Deferred-cleanup record layout generated code writes and
+   reads directly (the VM record type in vm/internal.h,
+   asserted against these offsets in helpers.c): the closure
+   value, the segment fields, the inline cleanup index and
+   capture count, then the inline captures. The context
+   fields naming the record stack sit at 88, 96, 104, and
+   112 in FreyaJitContext. */
+#define FREYA_JIT_DEFER_RECORD_SIZE 200
+#define FREYA_JIT_DEFER_WATERMARK_OFFSET 32
+#define FREYA_JIT_DEFER_LOCALS_END_OFFSET 40
+#define FREYA_JIT_DEFER_OPERAND_BASE_OFFSET 48
+#define FREYA_JIT_DEFER_OWNER_OFFSET 56
+#define FREYA_JIT_DEFER_CLEANUP_OFFSET 64
+#define FREYA_JIT_DEFER_CAPTURE_COUNT_OFFSET 68
+#define FREYA_JIT_DEFER_CAPTURES_OFFSET 72
+
 typedef struct {
     int32_t candidate;
     uint32_t captures;

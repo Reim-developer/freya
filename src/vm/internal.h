@@ -30,13 +30,31 @@
    order before the closure runs, in local and defer-guard
    destruction order. Suspended generator/async frames store
    the watermark relative to their frame base 0 and rebuild
-   the remaining fields on unpack. */
+   the remaining fields on unpack.
+
+   A cleanup the JIT inline transform proved local - its
+   synthesized lambda never escapes the record - registers
+   with its captures inline in the record instead of in a
+   heap closure: cleanup names the function and captures
+   holds the owned capture values the closure array would
+   have held, in the same order and with the same reference
+   counts, and closure stays void. Every consumer that
+   cannot bind the captures directly (the VM run, the
+   segment run, the frame error unwind, and the suspended
+   frame pack) materializes the closure from the record at
+   that point, so the packed form and every observable
+   order are the closure form's. cleanup is -1 in the
+   closure form. Generated code writes this layout
+   directly; the offsets are asserted in the JIT helpers. */
 typedef struct {
     FreyaValue closure;
     size_t watermark;
     size_t locals_end;
     size_t operand_base;
     size_t owner;
+    int32_t cleanup;
+    uint32_t capture_count;
+    FreyaValue captures[FREYA_DEFER_INLINE_CAPTURES];
 } FreyaVmDefer;
 
 typedef struct {
@@ -585,6 +603,18 @@ void freya_vm_defer_push_segment(FreyaVm *vm, FreyaValue closure,
                                  size_t watermark,
                                  size_t locals_end,
                                  size_t operand_base);
+/* Registers a proven-local cleanup with its captures inline
+   in the record: the capture values stand on top of the VM
+   stack in capture order and move into the record, so no
+   closure allocates. The shared registration helper takes
+   this path when generated code cannot write the record
+   itself (a queued finalizer to drain, a full record
+   array to grow). */
+void freya_vm_defer_push_inline(FreyaVm *vm, int32_t cleanup,
+                                uint32_t capture_count,
+                                size_t watermark,
+                                size_t locals_end,
+                                size_t operand_base);
 /* Runs the top count cleanups of a general JIT frame
    segment at a normal block exit: each segment's locals at
    or above its watermark release before its closure, and
@@ -593,12 +623,6 @@ void freya_vm_defer_push_segment(FreyaVm *vm, FreyaValue closure,
    in) stays exactly where native code left it. */
 void freya_vm_defer_run_segment(FreyaVm *vm, size_t count,
                                 FreyaSpan span);
-/* Pops the top cleanup record and moves its closure into
-   the scratch local, for a DEFER_RUN site whose cleanup
-   body the inline transform spliced: the generated
-   sequence already released the watermark locals, and the
-   guarded splice calls the closure from the scratch slot. */
-void freya_vm_defer_discard_to(FreyaVm *vm, size_t scratch);
 /* Error unwind of one general JIT frame: runs the records
    above floor last-registered first against the frame
    buffer, releasing each segment's operand temporaries and

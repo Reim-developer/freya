@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "jit/internal.h"
 #include "vm/internal.h"
 
 /* Runtime helpers for general-path native code. Native code
@@ -76,6 +77,39 @@ _Static_assert(offsetof(FreyaJitContext, finalizers_ptr) == 56,
                "ctx layout");
 _Static_assert(offsetof(FreyaJitContext, sort_guard_ptr) == 80,
                "ctx layout");
+_Static_assert(offsetof(FreyaJitContext, defers_ptr) == 88,
+               "ctx layout");
+_Static_assert(offsetof(FreyaJitContext, defer_count_ptr) == 96,
+               "ctx layout");
+_Static_assert(offsetof(FreyaJitContext, defer_capacity_ptr) ==
+                   104,
+               "ctx layout");
+_Static_assert(offsetof(FreyaJitContext, frame_count_ptr) == 112,
+               "ctx layout");
+_Static_assert(sizeof(FreyaVmDefer) ==
+                   FREYA_JIT_DEFER_RECORD_SIZE,
+               "defer record layout");
+_Static_assert(offsetof(FreyaVmDefer, watermark) ==
+                   FREYA_JIT_DEFER_WATERMARK_OFFSET,
+               "defer record layout");
+_Static_assert(offsetof(FreyaVmDefer, locals_end) ==
+                   FREYA_JIT_DEFER_LOCALS_END_OFFSET,
+               "defer record layout");
+_Static_assert(offsetof(FreyaVmDefer, operand_base) ==
+                   FREYA_JIT_DEFER_OPERAND_BASE_OFFSET,
+               "defer record layout");
+_Static_assert(offsetof(FreyaVmDefer, owner) ==
+                   FREYA_JIT_DEFER_OWNER_OFFSET,
+               "defer record layout");
+_Static_assert(offsetof(FreyaVmDefer, cleanup) ==
+                   FREYA_JIT_DEFER_CLEANUP_OFFSET,
+               "defer record layout");
+_Static_assert(offsetof(FreyaVmDefer, capture_count) ==
+                   FREYA_JIT_DEFER_CAPTURE_COUNT_OFFSET,
+               "defer record layout");
+_Static_assert(offsetof(FreyaVmDefer, captures) ==
+                   FREYA_JIT_DEFER_CAPTURES_OFFSET,
+               "defer record layout");
 #endif /* FREYA_JIT_SUPPORTED */
 
 /* Slot stores void or store the new value before releasing the old
@@ -601,15 +635,30 @@ int freya_jit_op_defer(FreyaJitContext *context,
     return helper_finish(vm, frame);
 }
 
-int freya_jit_op_defer_discard(FreyaJitContext *context,
-                               FreyaJitFrame *frame,
-                               uint64_t packed, int offset) {
+/* Proven-local cleanup registration the native record
+   write could not take: a finalizer is queued (the drain
+   at entry is the drain the closure creation helper
+   performed, and its failure leaves the captures on the
+   operand stack for the error unwind, unregistered) or
+   the record array is full and grows here. Packed: the
+   cleanup function, its capture count, the segment
+   watermark, and the segment locals end. The captures
+   stand on top of the operand stack and move into the
+   record inline; the operand base is the stack index
+   below them, where the segment temporaries start. */
+int freya_jit_op_defer_register(FreyaJitContext *context,
+                                FreyaJitFrame *frame,
+                                uint64_t packed, int offset) {
     FreyaVm *vm = helper_vm(context);
+    uint32_t captures = packed_u16(packed, 16);
     (void)offset;
     if (helper_begin(vm, frame) != 0) {
         return -1;
     }
-    freya_vm_defer_discard_to(vm, (size_t)packed);
+    freya_vm_defer_push_inline(
+        vm, (int32_t)packed_u16(packed, 0), captures,
+        packed_u16(packed, 32), packed_u16(packed, 48),
+        vm->stack_count - captures);
     return helper_finish(vm, frame);
 }
 
