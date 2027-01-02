@@ -830,29 +830,27 @@ void freya_compiler_emit_trait_call(Compiler *compiler, const char *resolved_nam
 static void compile_expr_inner(Compiler *compiler,
                                FreyaIrExpr *expr);
 
-/* A structure field initializer that builds a wider-payload
-   enumeration directly, such as Some(NEW Wide(...)) into a
-   Maybe OF Wide field, fuses its payload slot into the
-   tail of the structure field array allocation instead of
-   paying a separate one-slot allocation and the BUILD_ENUM
-   helper per rebuild. Returns the payload expression to
-   compile in place of the enumeration, or NULL when the
-   initializer keeps the ordinary construction: a
-   single-word payload already rides inline in the enum
-   value, a reference field or a reference-context
-   initializer names a place the fused slot cannot be, and
-   an unresolvable enum or field declaration has no tail
-   to fuse into. At most 16 fields fuse per construction;
-   the rest build ordinarily. */
+/* A value that builds a wider-payload enumeration
+   directly, such as Some(NEW Wide(...)) into a Maybe OF
+   Wide structure field or tuple element, fuses its
+   payload slot into the tail of the containing
+   allocation instead of paying a separate one-slot
+   allocation and the BUILD_ENUM helper per rebuild.
+   Returns the payload expression to compile in place
+   of the enumeration, or NULL when the value keeps the
+   ordinary construction: a single-word payload already
+   rides inline in the enum value, a reference-context
+   value names a place the fused slot cannot be, and an
+   unresolvable enum declaration has no tail to fuse
+   into. At most 16 fields or elements fuse per
+   construction; the rest build ordinarily. */
 #define FREYA_MAX_FUSED_FIELDS 16
 
-static FreyaIrExpr *fused_field_payload(
-    Compiler *compiler, const FreyaIrStructDecl *decl,
-    const FreyaIrFieldInit *init, int *enum_index) {
-    FreyaIrExpr *value = init->value;
+static FreyaIrExpr *fused_enum_payload(Compiler *compiler,
+                                       FreyaIrExpr *value,
+                                       int *enum_index) {
     FreyaIrExpr *payload;
-    size_t i;
-    if (decl == NULL || value == NULL ||
+    if (value == NULL ||
         value->kind != FREYA_EXPR_ENUM_VARIANT ||
         value->args.count != 1 || value->is_reference_context ||
         value->reference_wrap || value->is_reference_result) {
@@ -866,6 +864,22 @@ static FreyaIrExpr *fused_field_payload(
          payload->type->kind != FREYA_TYPE_RANGE) ||
         payload->is_reference_context || payload->reference_wrap ||
         payload->is_reference_result) {
+        return NULL;
+    }
+    *enum_index =
+        freya_compiler_find_enum_index(compiler,
+                                       value->resolved_name);
+    return *enum_index >= 0 ? payload : NULL;
+}
+
+/* The structure field form: a reference field names a
+   place the fused slot cannot be, and an unresolvable
+   field declaration has no tail to fuse into. */
+static FreyaIrExpr *fused_field_payload(
+    Compiler *compiler, const FreyaIrStructDecl *decl,
+    const FreyaIrFieldInit *init, int *enum_index) {
+    size_t i;
+    if (decl == NULL || init->value == NULL) {
         return NULL;
     }
     for (i = 0; i < decl->fields.count; i++) {
@@ -882,10 +896,189 @@ static FreyaIrExpr *fused_field_payload(
     if (i >= decl->fields.count) {
         return NULL;
     }
-    *enum_index =
-        freya_compiler_find_enum_index(compiler,
-                                       value->resolved_name);
-    return *enum_index >= 0 ? payload : NULL;
+    return fused_enum_payload(compiler, init->value,
+                              enum_index);
+}
+
+/* The fused descriptors of one construction: stack
+   position, enum index, and variant per fused field
+   or element, in source order. */
+typedef struct {
+    size_t positions[FREYA_MAX_FUSED_FIELDS];
+    int enums[FREYA_MAX_FUSED_FIELDS];
+    size_t variants[FREYA_MAX_FUSED_FIELDS];
+    size_t count;
+} FusedFields;
+
+/* Compiles one construction value, fusing it into the
+   descriptors at its stack position when it builds a
+   wider-payload enumeration directly and the fused
+   cap has room; otherwise the value compiles
+   ordinarily. The caller supplies the payload test:
+   fused_field_payload for a structure field
+   initializer, fused_enum_payload for a tuple
+   element. */
+static void compile_fused_value(Compiler *compiler,
+                                FreyaIrExpr *value,
+                                FreyaIrExpr *payload,
+                                int enum_index, size_t position,
+                                FusedFields *fused) {
+    if (payload != NULL &&
+        fused->count < FREYA_MAX_FUSED_FIELDS) {
+        fused->positions[fused->count] = position;
+        fused->enums[fused->count] = enum_index;
+        fused->variants[fused->count] = value->variant_index;
+        fused->count++;
+        freya_compiler_compile_expr(compiler, payload);
+    } else {
+        freya_compiler_compile_expr(compiler, value);
+    }
+}
+
+static void emit_fused_descriptors(Compiler *compiler,
+                                   const FusedFields *fused,
+                                   FreyaSpan span) {
+    size_t k;
+    freya_compiler_emit_u16(compiler, fused->count, span);
+    for (k = 0; k < fused->count; k++) {
+        freya_compiler_emit_u16(compiler, fused->positions[k],
+                                span);
+        freya_compiler_emit_u16(
+            compiler, (size_t)fused->enums[k], span);
+        freya_compiler_emit_u16(compiler, fused->variants[k],
+                                span);
+    }
+}
+
+/* Compiles the field values of a structure construction
+   onto the stack and returns how many values it pushed:
+   supplied field values in source order, a fused
+   wider-payload enumeration field compiling its payload
+   in place of the enumeration, then omitted fields
+   evaluating their field initializer in declaration
+   order. The one exception is a constructor prologue
+   construction, which supplies no fields: every
+   initializer evaluates in declaration order before the
+   constructor body, and a field without an initializer
+   takes an internal placeholder that definite
+   assignment proves is assigned before any read or
+   exit. BUILD_STRUCT, BUILD_STRUCT_FUSED, and the
+   structure payload of BUILD_ENUM_FUSED share the
+   sequence; only the closing instruction differs. */
+static size_t compile_construction_values(
+    Compiler *compiler, FreyaIrExpr *expr,
+    const FreyaIrStructDecl *decl, FusedFields *fused) {
+    size_t emitted = expr->fields.count;
+    size_t i;
+    fused->count = 0;
+    for (i = 0; i < expr->fields.count; i++) {
+        FreyaIrFieldInit *init =
+            (FreyaIrFieldInit *)freya_vec_get(&expr->fields, i);
+        int enum_index = -1;
+        FreyaIrExpr *payload = fused_field_payload(
+            compiler, decl, init, &enum_index);
+        compile_fused_value(compiler, init->value, payload,
+                            enum_index, i, fused);
+    }
+    if (decl != NULL) { /* omitted fields */
+        size_t f;
+        for (f = 0; f < decl->fields.count; f++) {
+            const FreyaIrStructField *field =
+                (const FreyaIrStructField *)freya_vec_get(
+                    &decl->fields, f);
+            int provided = 0;
+            for (i = 0; i < expr->fields.count; i++) {
+                FreyaIrFieldInit *init =
+                    (FreyaIrFieldInit *)freya_vec_get(
+                        &expr->fields, i);
+                if (strcmp(init->name, field->name) == 0) {
+                    provided = 1;
+                }
+            }
+            if (!provided) {
+                if (field->initializer != NULL) {
+                    /* An omitted wider-payload enumeration
+                       field fuses its initializer payload
+                       into the tail exactly as a supplied
+                       field does; a reference field names
+                       a place the fused slot cannot be. */
+                    int enum_index = -1;
+                    FreyaIrExpr *payload =
+                        field->is_reference
+                            ? NULL
+                            : fused_enum_payload(
+                                  compiler,
+                                  field->initializer,
+                                  &enum_index);
+                    compile_fused_value(
+                        compiler, field->initializer, payload,
+                        enum_index, emitted, fused);
+                    if (field->is_reference &&
+                        field->initializer->reference_wrap) {
+                        freya_compiler_emit_op(
+                            compiler, FREYA_OPCODE_MAKE_REFERENCE,
+                            expr->span);
+                    }
+                } else {
+                    /* Constructor placeholder only: the
+                       checker rejects every other omitted
+                       field without an initializer, and
+                       definite assignment proves this
+                       slot is assigned before it can be
+                       read or escape. */
+                    freya_compiler_emit_zero_value(
+                        compiler, field->type, expr->span, 0);
+                    if (field->is_reference) {
+                        freya_compiler_emit_op(
+                            compiler, FREYA_OPCODE_MAKE_REFERENCE,
+                            expr->span);
+                    }
+                }
+                emitted++;
+            }
+        }
+    }
+    return emitted;
+}
+
+/* Emits the destination field index of every value
+   compile_construction_values pushed, in stack order:
+   the supplied fields in source order, then the
+   omitted fields in declaration order. */
+static void emit_construction_field_indexes(
+    Compiler *compiler, FreyaIrExpr *expr,
+    const FreyaIrStructDecl *decl) {
+    size_t i;
+    for (i = 0; i < expr->fields.count; i++) {
+        FreyaIrFieldInit *init =
+            (FreyaIrFieldInit *)freya_vec_get(&expr->fields, i);
+        freya_compiler_emit_u16(
+            compiler,
+            decl != NULL ? freya_compiler_field_index(
+                               compiler, decl, init->name)
+                         : 0,
+            expr->span);
+    }
+    if (decl != NULL) { /* omitted field indexes */
+        size_t f;
+        for (f = 0; f < decl->fields.count; f++) {
+            const FreyaIrStructField *field =
+                (const FreyaIrStructField *)freya_vec_get(
+                    &decl->fields, f);
+            int provided = 0;
+            for (i = 0; i < expr->fields.count; i++) {
+                FreyaIrFieldInit *init =
+                    (FreyaIrFieldInit *)freya_vec_get(
+                        &expr->fields, i);
+                if (strcmp(init->name, field->name) == 0) {
+                    provided = 1;
+                }
+            }
+            if (!provided) {
+                freya_compiler_emit_u16(compiler, f, expr->span);
+            }
+        }
+    }
 }
 
 /* Borrowed place load: a field/index path rooted at a local
@@ -1322,14 +1515,35 @@ static void compile_expr_inner(Compiler *compiler,
                  expr->span);
         break;
     }
-    case FREYA_EXPR_TUPLE:
+    case FREYA_EXPR_TUPLE: {
+        /* Fused wider-payload enum elements: the payload
+           compiles in place of the enum construction and
+           BUILD_TUPLE_FUSED moves it into the tuple slab
+           tail. */
+        FusedFields fused;
+        fused.count = 0;
         for (i = 0; i < expr->args.count; i++) {
-            freya_compiler_compile_expr(compiler,
-                         *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
+            FreyaIrExpr *element =
+                *(FreyaIrExpr **)freya_vec_get(&expr->args, i);
+            int enum_index = -1;
+            FreyaIrExpr *payload = fused_enum_payload(
+                compiler, element, &enum_index);
+            compile_fused_value(compiler, element, payload,
+                                enum_index, i, &fused);
         }
-        freya_compiler_emit_op(compiler, FREYA_OPCODE_BUILD_TUPLE, expr->span);
-        freya_compiler_emit_u16(compiler, expr->args.count, expr->span);
+        freya_compiler_emit_op(
+            compiler,
+            fused.count > 0 ? FREYA_OPCODE_BUILD_TUPLE_FUSED
+                            : FREYA_OPCODE_BUILD_TUPLE,
+            expr->span);
+        freya_compiler_emit_u16(compiler, expr->args.count,
+                                expr->span);
+        if (fused.count > 0) {
+            emit_fused_descriptors(compiler, &fused,
+                                   expr->span);
+        }
         break;
+    }
     case FREYA_EXPR_ARRAY_LITERAL:
         for (i = 0; i < expr->args.count; i++) {
             freya_compiler_compile_expr(compiler,
@@ -1355,138 +1569,20 @@ static void compile_expr_inner(Compiler *compiler,
         int index = freya_compiler_find_struct_index(compiler, expr->text);
         const FreyaIrStructDecl *decl =
             index >= 0 ? compiler->compiled->structs[index] : NULL;
-        size_t emitted = expr->fields.count;
-        /* Fused wider-payload enum fields: stack position,
-           enum index, and variant per descriptor, in source
-           order. The payload compiles in place of the enum
-           construction and BUILD_STRUCT_FUSED moves it into
-           the field array tail. */
-        size_t fused_positions[FREYA_MAX_FUSED_FIELDS];
-        int fused_enums[FREYA_MAX_FUSED_FIELDS];
-        size_t fused_variants[FREYA_MAX_FUSED_FIELDS];
-        size_t fused_count = 0;
-        /* Supplied field values evaluate in source order; the
-           instruction carries the destination field index for
-           each. Omitted fields then evaluate their field
-           initializer in declaration order. The one exception
-           is a constructor prologue construction, which
-           supplies no fields: every initializer evaluates in
-           declaration order before the constructor body, and a
-           field without an initializer takes an internal
-           placeholder that definite assignment proves is
-           assigned before any read or exit. */
-        for (i = 0; i < expr->fields.count; i++) {
-            FreyaIrFieldInit *init =
-                (FreyaIrFieldInit *)freya_vec_get(&expr->fields, i);
-            int enum_index = -1;
-            FreyaIrExpr *payload =
-                fused_count < FREYA_MAX_FUSED_FIELDS
-                    ? fused_field_payload(compiler, decl, init,
-                                          &enum_index)
-                    : NULL;
-            if (payload != NULL) {
-                fused_positions[fused_count] = i;
-                fused_enums[fused_count] = enum_index;
-                fused_variants[fused_count] =
-                    init->value->variant_index;
-                fused_count++;
-                freya_compiler_compile_expr(compiler, payload);
-            } else {
-                freya_compiler_compile_expr(compiler, init->value);
-            }
-        }
-        if (decl != NULL) { /* omitted fields */
-            size_t f;
-            for (f = 0; f < decl->fields.count; f++) {
-                const FreyaIrStructField *field =
-                    (const FreyaIrStructField *)freya_vec_get(
-                        &decl->fields, f);
-                int provided = 0;
-                for (i = 0; i < expr->fields.count; i++) {
-                    FreyaIrFieldInit *init =
-                        (FreyaIrFieldInit *)freya_vec_get(&expr->fields,
-                                                        i);
-                    if (strcmp(init->name, field->name) == 0) {
-                        provided = 1;
-                    }
-                }
-                if (!provided) {
-                    if (field->initializer != NULL) {
-                        freya_compiler_compile_expr(
-                            compiler, field->initializer);
-                        if (field->is_reference &&
-                            field->initializer->reference_wrap) {
-                            freya_compiler_emit_op(
-                                compiler,
-                                FREYA_OPCODE_MAKE_REFERENCE,
-                                expr->span);
-                        }
-                    } else {
-                        /* Constructor placeholder only: the
-                           checker rejects every other omitted
-                           field without an initializer, and
-                           definite assignment proves this
-                           slot is assigned before it can be
-                           read or escape. */
-                        freya_compiler_emit_zero_value(
-                            compiler, field->type, expr->span, 0);
-                        if (field->is_reference) {
-                            freya_compiler_emit_op(
-                                compiler,
-                                FREYA_OPCODE_MAKE_REFERENCE,
-                                expr->span);
-                        }
-                    }
-                    emitted++;
-                }
-            }
-        }
+        FusedFields fused;
+        size_t emitted = compile_construction_values(
+            compiler, expr, decl, &fused);
         freya_compiler_emit_op(
             compiler,
-            fused_count > 0 ? FREYA_OPCODE_BUILD_STRUCT_FUSED
+            fused.count > 0 ? FREYA_OPCODE_BUILD_STRUCT_FUSED
                             : FREYA_OPCODE_BUILD_STRUCT,
             expr->span);
         freya_compiler_emit_u16(compiler, index >= 0 ? (size_t)index : 0, expr->span);
         freya_compiler_emit_u16(compiler, emitted, expr->span);
-        for (i = 0; i < expr->fields.count; i++) {
-            FreyaIrFieldInit *init =
-                (FreyaIrFieldInit *)freya_vec_get(&expr->fields, i);
-            freya_compiler_emit_u16(compiler,
-                     decl != NULL ? freya_compiler_field_index(compiler, decl, init->name) : 0,
-                     expr->span);
-        }
-        if (decl != NULL) { /* omitted field indexes */
-            size_t f;
-            for (f = 0; f < decl->fields.count; f++) {
-                const FreyaIrStructField *field =
-                    (const FreyaIrStructField *)freya_vec_get(
-                        &decl->fields, f);
-                int provided = 0;
-                for (i = 0; i < expr->fields.count; i++) {
-                    FreyaIrFieldInit *init =
-                        (FreyaIrFieldInit *)freya_vec_get(&expr->fields,
-                                                        i);
-                    if (strcmp(init->name, field->name) == 0) {
-                        provided = 1;
-                    }
-                }
-                if (!provided) {
-                    freya_compiler_emit_u16(compiler, f, expr->span);
-                }
-            }
-        }
-        if (fused_count > 0) {
-            size_t k;
-            freya_compiler_emit_u16(compiler, fused_count,
-                                    expr->span);
-            for (k = 0; k < fused_count; k++) {
-                freya_compiler_emit_u16(
-                    compiler, fused_positions[k], expr->span);
-                freya_compiler_emit_u16(
-                    compiler, (size_t)fused_enums[k], expr->span);
-                freya_compiler_emit_u16(
-                    compiler, fused_variants[k], expr->span);
-            }
+        emit_construction_field_indexes(compiler, expr, decl);
+        if (fused.count > 0) {
+            emit_fused_descriptors(compiler, &fused,
+                                   expr->span);
         }
         break;
     }
@@ -1536,9 +1632,86 @@ static void compile_expr_inner(Compiler *compiler,
         break;
     case FREYA_EXPR_ENUM_VARIANT: {
         int index = freya_compiler_find_enum_index(compiler, expr->resolved_name);
-        if (expr->args.count > 0) {
-            freya_compiler_compile_expr(compiler,
-                         *(FreyaIrExpr **)freya_vec_get(&expr->args, 0));
+        FreyaIrExpr *payload =
+            expr->args.count > 0
+                ? *(FreyaIrExpr **)freya_vec_get(&expr->args, 0)
+                : NULL;
+        int payload_struct_index =
+            payload != NULL &&
+                    payload->kind == FREYA_EXPR_CONSTRUCTION
+                ? freya_compiler_find_struct_index(compiler,
+                                                   payload->text)
+                : -1;
+        /* A tuple or structure construction payload
+           fuses its slot into the payload field slab:
+           the construction values compile onto the stack
+           exactly as the tuple or structure construction
+           compiles them, wider-payload enumeration
+           elements or fields fusing into the slab tail,
+           and BUILD_ENUM_FUSED builds the slab and the
+           enumeration in one allocation instead of the
+           field allocation and the payload slot. A
+           reference-context enumeration or payload names
+           a place the fused slot cannot be, and an
+           unresolvable declaration has no slab to fuse
+           into; both keep the ordinary construction. */
+        if (index >= 0 && payload != NULL &&
+            !expr->is_reference_context &&
+            !expr->reference_wrap && !expr->is_reference_result &&
+            !payload->is_reference_context &&
+            !payload->reference_wrap &&
+            !payload->is_reference_result &&
+            (payload->kind == FREYA_EXPR_TUPLE ||
+             payload_struct_index >= 0)) {
+            FusedFields fused;
+            size_t emitted;
+            int struct_index = payload_struct_index;
+            const FreyaIrStructDecl *decl = NULL;
+            fused.count = 0;
+            if (payload->kind == FREYA_EXPR_TUPLE) {
+                emitted = payload->args.count;
+                for (i = 0; i < payload->args.count; i++) {
+                    FreyaIrExpr *element =
+                        *(FreyaIrExpr **)freya_vec_get(
+                            &payload->args, i);
+                    int enum_index = -1;
+                    FreyaIrExpr *element_payload =
+                        fused_enum_payload(compiler, element,
+                                           &enum_index);
+                    compile_fused_value(
+                        compiler, element, element_payload,
+                        enum_index, i, &fused);
+                }
+            } else {
+                decl = compiler->compiled->structs[struct_index];
+                emitted = compile_construction_values(
+                    compiler, payload, decl, &fused);
+            }
+            freya_compiler_emit_op(
+                compiler, FREYA_OPCODE_BUILD_ENUM_FUSED,
+                expr->span);
+            freya_compiler_emit_u16(compiler, (size_t)index,
+                                    expr->span);
+            freya_compiler_emit_u16(compiler,
+                                    expr->variant_index,
+                                    expr->span);
+            freya_compiler_emit_u16(
+                compiler,
+                struct_index >= 0 ? (size_t)struct_index
+                                  : 0xFFFFu,
+                expr->span);
+            freya_compiler_emit_u16(compiler, emitted,
+                                    expr->span);
+            if (payload->kind == FREYA_EXPR_CONSTRUCTION) {
+                emit_construction_field_indexes(compiler,
+                                                payload, decl);
+            }
+            emit_fused_descriptors(compiler, &fused,
+                                   expr->span);
+            break;
+        }
+        if (payload != NULL) {
+            freya_compiler_compile_expr(compiler, payload);
         } else {
             freya_compiler_emit_op(compiler, FREYA_OPCODE_VOID, expr->span);
         }

@@ -630,6 +630,74 @@ static int32_t prov_place_new(Provenance *provenance, size_t count,
     return (int32_t)provenance->place_count++;
 }
 
+/* Wraps the payload entries a fused construction
+   carries in enumeration places, exactly as the
+   BUILD_ENUM each fused field or element replaced
+   wrapped its payload: the entry at each descriptor
+   position becomes a one-element place holding the
+   payload entry, variant recorded, so a payload read
+   out of the field or element names the payload
+   candidate and a value_or reads the variant.
+   descriptors_offset names the fused count operand;
+   field_indexes_offset names the destination field
+   indexes of a structure construction, or is
+   (size_t)-1 when the destination is the position
+   itself. A descriptor list running past the chunk, a
+   position past the stack values, or a destination
+   past the place leaves that entry as the payload
+   entry it already is: a lost candidate, never a
+   wrong one. */
+static void prov_wrap_fused(Provenance *provenance,
+                            const FreyaChunk *chunk,
+                            size_t descriptors_offset,
+                            uint16_t count, ProvEntry *elems,
+                            size_t elems_count,
+                            size_t field_indexes_offset) {
+    uint16_t fused;
+    uint16_t i;
+    if (descriptors_offset + 2 > chunk->count) {
+        return;
+    }
+    fused = freya_jit_read_u16(chunk, descriptors_offset);
+    if (fused > 16 ||
+        descriptors_offset + 2 + (size_t)fused * 6 >
+            chunk->count) {
+        return;
+    }
+    for (i = 0; i < fused; i++) {
+        size_t at = descriptors_offset + 2 + (size_t)i * 6;
+        uint16_t position = freya_jit_read_u16(chunk, at);
+        size_t destination = position;
+        int32_t place;
+        ProvEntry payload;
+        if (position >= count) {
+            continue;
+        }
+        if (field_indexes_offset != (size_t)-1) {
+            if (field_indexes_offset +
+                    (size_t)position * 2 + 2 >
+                chunk->count) {
+                continue;
+            }
+            destination = freya_jit_read_u16(
+                chunk, field_indexes_offset + (size_t)position * 2);
+        }
+        if (destination >= elems_count) {
+            continue;
+        }
+        payload = elems[destination];
+        place = prov_place_new(provenance, 1, 0);
+        if (place < 0) {
+            continue;
+        }
+        provenance->places[place].elems[0] = payload;
+        provenance->places[place].variant =
+            freya_jit_read_u16(chunk, at + 4);
+        elems[destination] = prov_unknown();
+        elems[destination].place = place;
+    }
+}
+
 /* A copy of a place descriptor, optionally resized: place
    mutation clones, so an entry another local still names
    keeps the elements it was built with. */
@@ -2647,7 +2715,8 @@ static void provenance_scan(Provenance *provenance,
             pushes = 1;
             break;
         case FREYA_OPCODE_BUILD_ARRAY:
-        case FREYA_OPCODE_BUILD_TUPLE: {
+        case FREYA_OPCODE_BUILD_TUPLE:
+        case FREYA_OPCODE_BUILD_TUPLE_FUSED: {
             uint16_t count = freya_jit_read_u16(chunk, ip + 1);
             if (depth >= count) {
                 int32_t place =
@@ -2656,6 +2725,13 @@ static void provenance_scan(Provenance *provenance,
                     memcpy(provenance->places[place].elems,
                            &prov[depth - count],
                            count * sizeof(ProvEntry));
+                    if (opcode ==
+                        FREYA_OPCODE_BUILD_TUPLE_FUSED) {
+                        prov_wrap_fused(
+                            provenance, chunk, ip + 3, count,
+                            provenance->places[place].elems,
+                            count, (size_t)-1);
+                    }
                     pushed.place = place;
                 }
             }
@@ -2686,6 +2762,14 @@ static void provenance_scan(Provenance *provenance,
                         provenance->places[place].elems[field] =
                             prov[depth - count + at];
                     }
+                    if (opcode ==
+                        FREYA_OPCODE_BUILD_STRUCT_FUSED) {
+                        prov_wrap_fused(
+                            provenance, chunk,
+                            ip + 5 + (size_t)count * 2, count,
+                            provenance->places[place].elems,
+                            size, ip + 5);
+                    }
                     pushed.place = place;
                 }
             }
@@ -2713,6 +2797,75 @@ static void provenance_scan(Provenance *provenance,
                 }
             }
             break;
+        case FREYA_OPCODE_BUILD_ENUM_FUSED: {
+            /* The payload place is the tuple or structure
+               place its construction values build, fused
+               elements or fields wrapped, and the pushed
+               entry wraps that place in the enumeration
+               place BUILD_ENUM would have built, variant
+               recorded. */
+            uint16_t struct_index =
+                freya_jit_read_u16(chunk, ip + 5);
+            uint16_t count = freya_jit_read_u16(chunk, ip + 7);
+            size_t fields = struct_index == 0xFFFFu
+                                ? 0
+                                : (size_t)count * 2;
+            pops = count;
+            pushes = 1;
+            if (depth >= count &&
+                ip + 9 + fields <= chunk->count) {
+                size_t size = count;
+                uint16_t at;
+                int32_t payload_place;
+                int32_t place;
+                if (struct_index != 0xFFFFu) {
+                    size = 0;
+                    for (at = 0; at < count; at++) {
+                        uint16_t field = freya_jit_read_u16(
+                            chunk, ip + 9 + (size_t)at * 2);
+                        if ((size_t)field + 1 > size) {
+                            size = field + 1;
+                        }
+                    }
+                }
+                payload_place =
+                    prov_place_new(provenance, size, 0);
+                if (payload_place < 0) {
+                    break;
+                }
+                if (struct_index == 0xFFFFu) {
+                    memcpy(
+                        provenance->places[payload_place].elems,
+                        &prov[depth - count],
+                        count * sizeof(ProvEntry));
+                } else {
+                    for (at = 0; at < count; at++) {
+                        uint16_t field = freya_jit_read_u16(
+                            chunk, ip + 9 + (size_t)at * 2);
+                        provenance->places[payload_place]
+                            .elems[field] =
+                            prov[depth - count + at];
+                    }
+                }
+                prov_wrap_fused(
+                    provenance, chunk, ip + 9 + fields, count,
+                    provenance->places[payload_place].elems,
+                    size,
+                    struct_index == 0xFFFFu ? (size_t)-1
+                                           : ip + 9);
+                place = prov_place_new(provenance, 1, 0);
+                if (place >= 0) {
+                    provenance->places[place].elems[0] =
+                        prov_unknown();
+                    provenance->places[place].elems[0].place =
+                        payload_place;
+                    provenance->places[place].variant =
+                        freya_jit_read_u16(chunk, ip + 3);
+                    pushed.place = place;
+                }
+            }
+            break;
+        }
         case FREYA_OPCODE_ENUM_PAYLOAD:
             pops = 1;
             pushes = 1;

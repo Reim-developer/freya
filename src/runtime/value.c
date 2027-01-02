@@ -805,6 +805,181 @@ int freya_runtime_pool_tuple_storage(FreyaValue value) {
     return 1;
 }
 
+/* The fused count of a fused construction operand
+   list, clamped to the sixteen the compiler fuses at
+   most, so a larger count in hostile bytecode keeps
+   the tail allocation bounded and descriptors past
+   the clamp move as ordinary values. */
+static uint16_t fused_count_clamped(const uint8_t *operands) {
+    uint16_t fused = fused_read_u16(operands, 0);
+    return fused > 16 ? 16 : fused;
+}
+
+/* Lands every fused descriptor of one construction in
+   a single pass over the operand list: the payload
+   value moves into its tail slot and the destination
+   field or element receives the fused enum pointing
+   there. field_indexes is the count destination field
+   indexes of a structure construction, or NULL when
+   the destination is the stack position itself, a
+   tuple element. A descriptor naming a position,
+   enum, or variant out of range, or repeating an
+   earlier position, is ignored: its tail slot stays
+   void and its value moves as an ordinary field or
+   element, exactly as freya_value_struct_fused treats
+   it, so no fused enum points outside the allocation
+   being built and no payload lands in two tail slots.
+   A destination field out of range drops the
+   descriptor and its value, as
+   freya_value_struct_fused drops it. The caller fills
+   every ordinary field first and runs the allocation
+   hook only after this returns, so a collection the
+   hook triggers sees the fully formed value. */
+static void fused_apply(const uint8_t *operands,
+                        uint16_t fused,
+                        const FreyaIrEnumDecl *const *enums,
+                        size_t enum_count, uint16_t count,
+                        const FreyaValue *values,
+                        FreyaValue *fields, size_t field_count,
+                        FreyaValue *tail,
+                        const uint8_t *field_indexes) {
+    uint64_t seen = 0;
+    uint16_t i;
+    for (i = 0; i < fused; i++) {
+        const uint8_t *descriptor = operands + 2 + (size_t)i * 6;
+        uint16_t position = fused_read_u16(descriptor, 0);
+        uint16_t index = fused_read_u16(descriptor, 2);
+        uint16_t variant = fused_read_u16(descriptor, 4);
+        size_t destination = position;
+        FreyaValue fused_enum;
+        tail[i] = freya_value_void();
+        if (position >= count) {
+            continue;
+        }
+        if (position < 64) {
+            if (seen & (UINT64_C(1) << position)) {
+                continue; /* repeated position: first wins */
+            }
+            seen |= UINT64_C(1) << position;
+        } else {
+            uint16_t j;
+            for (j = 0; j < i; j++) {
+                if (fused_read_u16(operands + 2 +
+                                       (size_t)j * 6,
+                                   0) == position) {
+                    break;
+                }
+            }
+            if (j < i) {
+                continue;
+            }
+        }
+        if (index >= enum_count ||
+            variant >= enums[index]->variants.count) {
+            continue;
+        }
+        if (field_indexes != NULL) {
+            destination = fused_read_u16(
+                field_indexes, (size_t)position * 2);
+            if (destination >= field_count) {
+                continue;
+            }
+        }
+        tail[i] = values[position];
+        fused_enum = freya_value_void();
+        fused_enum.kind = FREYA_TYPE_ENUM;
+        fused_enum.value_aux = FREYA_ENUM_FUSED_PAYLOAD;
+        fused_enum.enum_decl = enums[index];
+        fused_enum.enum_variant = variant;
+        fused_enum.enum_payload = &tail[i];
+        fields[destination] = fused_enum;
+    }
+}
+
+FreyaValue freya_value_tuple_fused(
+    const FreyaIrEnumDecl *const *enums, size_t enum_count,
+    const FreyaValue *values, const uint8_t *operands,
+    uint16_t count) {
+    uint16_t fused = fused_count_clamped(operands);
+    FreyaValue *storage =
+        pool_alloc_slots(1 + (size_t)count + fused);
+    TupleSlab *slab = (TupleSlab *)storage;
+    FreyaValue tuple = freya_value_void();
+    slab->refcount = 1;
+    slab->slots = 1 + (size_t)count + fused;
+    tuple.kind = FREYA_TYPE_TUPLE;
+    tuple.value_aux = 1;
+    tuple.tuple_length = count;
+    tuple.tuple_fields = storage + 1;
+    memcpy(tuple.tuple_fields, values,
+           (size_t)count * sizeof *storage);
+    fused_apply(operands, fused, enums, enum_count, count,
+                values, tuple.tuple_fields, count,
+                storage + 1 + count, NULL);
+    freya_gc_on_allocation();
+    return tuple;
+}
+
+FreyaValue freya_value_enum_fused(
+    const FreyaIrEnumDecl *decl, size_t variant,
+    const FreyaIrStructDecl *struct_decl,
+    const FreyaIrEnumDecl *const *enums, size_t enum_count,
+    const FreyaValue *values, const uint8_t *operands,
+    uint16_t count) {
+    FreyaValue fused_enum = freya_value_void();
+    fused_enum.kind = FREYA_TYPE_ENUM;
+    fused_enum.value_aux = FREYA_ENUM_FUSED_PAYLOAD;
+    fused_enum.enum_decl = decl;
+    fused_enum.enum_variant = variant;
+    if (struct_decl == NULL) {
+        uint16_t fused = fused_count_clamped(operands);
+        FreyaValue *storage =
+            pool_alloc_slots(2 + (size_t)count + fused);
+        TupleSlab *slab = (TupleSlab *)storage;
+        FreyaValue tuple = freya_value_void();
+        slab->refcount = 1;
+        slab->slots = 2 + (size_t)count + fused;
+        tuple.kind = FREYA_TYPE_TUPLE;
+        tuple.value_aux = 2;
+        tuple.tuple_length = count;
+        tuple.tuple_fields = storage + 2;
+        memcpy(tuple.tuple_fields, values,
+               (size_t)count * sizeof *storage);
+        fused_apply(operands, fused, enums, enum_count,
+                    count, values, tuple.tuple_fields, count,
+                    storage + 2 + count, NULL);
+        storage[1] = tuple;
+        fused_enum.enum_payload = storage + 1;
+    } else {
+        size_t fields = struct_decl->fields.count;
+        uint16_t fused =
+            fused_count_clamped(operands + (size_t)count * 2);
+        FreyaValue *storage =
+            pool_alloc_slots(fields + 1 + fused);
+        FreyaValue structure = freya_value_void();
+        uint16_t i;
+        structure.kind = FREYA_TYPE_STRUCT;
+        structure.value_aux = (uint32_t)(1 + fused);
+        structure.struct_decl = struct_decl;
+        structure.struct_fields = storage;
+        memset(storage, 0, (fields + 1) * sizeof *storage);
+        for (i = 0; i < count; i++) {
+            uint16_t field =
+                fused_read_u16(operands, (size_t)i * 2);
+            if (field < fields) {
+                storage[field] = values[i];
+            }
+        }
+        fused_apply(operands + (size_t)count * 2, fused,
+                    enums, enum_count, count, values, storage,
+                    fields, storage + fields + 1, operands);
+        storage[fields] = structure;
+        fused_enum.enum_payload = storage + fields;
+    }
+    freya_gc_on_allocation();
+    return fused_enum;
+}
+
 /* Canonical inline bits for a single-word payload, so a
    scalar payload whose upper word bytes a producer left
    unspecified (a boolean written as a dword by native code,

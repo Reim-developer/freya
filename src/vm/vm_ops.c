@@ -1659,6 +1659,46 @@ void freya_vm_op_build_tuple(FreyaVm *vm, uint16_t count) {
     freya_vm_push(vm, tuple);
 }
 
+void freya_vm_op_build_tuple_fused(FreyaVm *vm,
+                                   const FreyaChunk *chunk,
+                                   size_t operands_offset,
+                                   uint16_t count) {
+    FreyaValue tuple = freya_value_tuple_fused(
+        (const FreyaIrEnumDecl *const *)vm->program->enums,
+        vm->program->enum_count,
+        vm->stack + vm->stack_count - count,
+        chunk->code + operands_offset, count);
+    vm->stack_count -= count;
+    freya_vm_push(vm, tuple);
+}
+
+/* operands_offset names the payload structure index
+   operand, 0xFFFF for a tuple payload; the count and
+   the fused operand list follow it, with the field
+   indexes of a structure payload between the count
+   and the fused list. */
+void freya_vm_op_build_enum_fused(FreyaVm *vm,
+                                  const FreyaChunk *chunk,
+                                  size_t operands_offset,
+                                  uint16_t index,
+                                  uint16_t variant) {
+    uint16_t struct_index =
+        freya_bytecode_read_u16(chunk, operands_offset);
+    uint16_t count =
+        freya_bytecode_read_u16(chunk, operands_offset + 2);
+    FreyaValue value = freya_value_enum_fused(
+        vm->program->enums[index], variant,
+        struct_index == 0xFFFFu
+            ? NULL
+            : vm->program->structs[struct_index],
+        (const FreyaIrEnumDecl *const *)vm->program->enums,
+        vm->program->enum_count,
+        vm->stack + vm->stack_count - count,
+        chunk->code + operands_offset + 4, count);
+    vm->stack_count -= count;
+    freya_vm_push(vm, value);
+}
+
 void freya_vm_op_index_load(FreyaVm *vm, FreyaSpan span) {
             FreyaValue index = freya_vm_pop(vm);
             FreyaValue base = freya_vm_pop(vm);

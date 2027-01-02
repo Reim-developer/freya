@@ -141,6 +141,41 @@ size_t freya_bytecode_instruction_length(const FreyaChunk *chunk,
                      6;
         break;
     }
+    case FREYA_OPCODE_BUILD_TUPLE_FUSED:
+        if (offset + 5 > chunk->count) {
+            return 0;
+        }
+        /* Count, fused count, then
+           position/enum/variant per fused element. */
+        length = 5 + (size_t)freya_bytecode_read_u16(
+                         chunk, offset + 3) *
+                         6;
+        break;
+    case FREYA_OPCODE_BUILD_ENUM_FUSED: {
+        size_t count;
+        size_t fields;
+        if (offset + 9 > chunk->count) {
+            return 0;
+        }
+        /* Enumeration, variant, payload structure or
+           0xFFFF for a tuple payload, count, the field
+           indexes of a structure payload, fused count,
+           then position/enum/variant per fused field
+           or element. */
+        count = freya_bytecode_read_u16(chunk, offset + 7);
+        fields =
+            freya_bytecode_read_u16(chunk, offset + 5) == 0xFFFFu
+                ? 0
+                : count * 2;
+        if (offset + 11 + fields > chunk->count) {
+            return 0;
+        }
+        length = 11 + fields +
+                 (size_t)freya_bytecode_read_u16(
+                     chunk, offset + 9 + fields) *
+                     6;
+        break;
+    }
     case FREYA_OPCODE_STORE_PATH:
     case FREYA_OPCODE_LOAD_REFERENCE_PATH:
     case FREYA_OPCODE_STORE_PATH_RAW:

@@ -401,6 +401,15 @@ int freya_jit_op_build(FreyaJitContext *context, FreyaJitFrame *frame,
                                        (size_t)offset + 5, first,
                                        second);
         break;
+    case FREYA_OPCODE_BUILD_TUPLE_FUSED:
+        freya_vm_op_build_tuple_fused(vm, chunk,
+                                      (size_t)offset + 3, first);
+        break;
+    case FREYA_OPCODE_BUILD_ENUM_FUSED:
+        freya_vm_op_build_enum_fused(vm, chunk,
+                                     (size_t)offset + 5, first,
+                                     second);
+        break;
     case FREYA_OPCODE_BUILD_COLLECTION:
         freya_vm_build_collection(vm, (uint8_t)first, second);
         break;
@@ -929,6 +938,34 @@ void freya_jit_build_struct_fused(FreyaValue *sp,
         program->structs[index],
         (const FreyaIrEnumDecl *const *)program->enums,
         program->enum_count, sp - count, operands + 4, count);
+}
+
+void freya_jit_build_tuple_fused(FreyaValue *sp,
+                                 const FreyaCompiledProgram *program,
+                                 const uint8_t *operands,
+                                 uint16_t count) {
+    sp[-(int)count] = freya_value_tuple_fused(
+        (const FreyaIrEnumDecl *const *)program->enums,
+        program->enum_count, sp - count, operands + 2, count);
+}
+
+void freya_jit_build_enum_fused(FreyaValue *sp,
+                                const FreyaCompiledProgram *program,
+                                const uint8_t *operands,
+                                uint16_t count) {
+    uint16_t index = (uint16_t)(operands[0] |
+                                ((uint16_t)operands[1] << 8));
+    uint16_t variant = (uint16_t)(operands[2] |
+                                  ((uint16_t)operands[3] << 8));
+    uint16_t struct_index = (uint16_t)(operands[4] |
+                                       ((uint16_t)operands[5] << 8));
+    sp[-(int)count] = freya_value_enum_fused(
+        program->enums[index], variant,
+        struct_index == 0xFFFFu
+            ? NULL
+            : program->structs[struct_index],
+        (const FreyaIrEnumDecl *const *)program->enums,
+        program->enum_count, sp - count, operands + 8, count);
 }
 
 void freya_jit_make_cell(FreyaValue *sp) {

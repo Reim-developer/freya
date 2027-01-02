@@ -1117,14 +1117,21 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
     }
     case FREYA_OPCODE_BUILD_ARRAY:
     case FREYA_OPCODE_BUILD_TUPLE:
+    case FREYA_OPCODE_BUILD_TUPLE_FUSED:
     case FREYA_OPCODE_BUILD_STRUCT:
-    case FREYA_OPCODE_BUILD_STRUCT_FUSED: {
+    case FREYA_OPCODE_BUILD_STRUCT_FUSED:
+    case FREYA_OPCODE_BUILD_ENUM_FUSED: {
         uint16_t count = freya_jit_read_u16(
-            chunk, offset + (opcode == FREYA_OPCODE_BUILD_ARRAY ||
-                                     opcode ==
-                                         FREYA_OPCODE_BUILD_TUPLE
-                                 ? 1
-                                 : 3));
+            chunk,
+            offset + (opcode == FREYA_OPCODE_BUILD_ARRAY ||
+                              opcode == FREYA_OPCODE_BUILD_TUPLE ||
+                              opcode ==
+                                  FREYA_OPCODE_BUILD_TUPLE_FUSED
+                          ? 1
+                          : opcode ==
+                                    FREYA_OPCODE_BUILD_ENUM_FUSED
+                                ? 7
+                                : 3));
         if (!general_pop_n(infer, state, depth, count)) {
             return 0;
         }
@@ -1132,9 +1139,14 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
             infer, state, depth,
             (uint8_t)(opcode == FREYA_OPCODE_BUILD_ARRAY
                           ? FREYA_TYPE_ARRAY
-                          : opcode == FREYA_OPCODE_BUILD_TUPLE
+                          : opcode == FREYA_OPCODE_BUILD_TUPLE ||
+                                    opcode ==
+                                        FREYA_OPCODE_BUILD_TUPLE_FUSED
                                 ? FREYA_TYPE_TUPLE
-                                : FREYA_TYPE_STRUCT));
+                                : opcode ==
+                                          FREYA_OPCODE_BUILD_ENUM_FUSED
+                                      ? FREYA_TYPE_ENUM
+                                      : FREYA_TYPE_STRUCT));
     }
     case FREYA_OPCODE_BUILD_COLLECTION: {
         uint16_t count = freya_jit_read_u16(chunk, offset + 2);

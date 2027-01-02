@@ -250,6 +250,61 @@ void freya_disasm(const FreyaCompiledProgram *program, FILE *out) {
                         program->functions[index].name, argc, slot);
                 break;
             }
+            case FREYA_OPCODE_BUILD_TUPLE_FUSED: {
+                uint16_t count = peek_u16(chunk, offset);
+                uint16_t fused = peek_u16(chunk, offset + 2);
+                size_t i;
+                fprintf(out, " count=%u fused=[", count);
+                for (i = 0; i < fused; i++) {
+                    size_t at = offset + 4 + i * 6;
+                    fprintf(out, "%s%u:%s/%u", i == 0 ? "" : " ",
+                            peek_u16(chunk, at),
+                            program->enums[peek_u16(chunk, at + 2)]
+                                ->name,
+                            peek_u16(chunk, at + 4));
+                }
+                fputc(']', out);
+                break;
+            }
+            case FREYA_OPCODE_BUILD_ENUM_FUSED: {
+                uint16_t index = peek_u16(chunk, offset);
+                uint16_t variant = peek_u16(chunk, offset + 2);
+                uint16_t struct_index =
+                    peek_u16(chunk, offset + 4);
+                uint16_t count = peek_u16(chunk, offset + 6);
+                size_t fields = struct_index == 0xFFFFu
+                                    ? 0
+                                    : (size_t)count * 2;
+                uint16_t fused =
+                    peek_u16(chunk, offset + 8 + fields);
+                size_t i;
+                fprintf(out, " %s variant=%u payload=%s count=%u",
+                        program->enums[index]->name, variant,
+                        struct_index == 0xFFFFu
+                            ? "tuple"
+                            : program->structs[struct_index]->name,
+                        count);
+                if (struct_index != 0xFFFFu) {
+                    fprintf(out, " fields=[");
+                    for (i = 0; i < count; i++) {
+                        fprintf(out, "%s%u", i == 0 ? "" : " ",
+                                peek_u16(chunk,
+                                         offset + 8 + i * 2));
+                    }
+                    fputc(']', out);
+                }
+                fprintf(out, " fused=[");
+                for (i = 0; i < fused; i++) {
+                    size_t at = offset + 10 + fields + i * 6;
+                    fprintf(out, "%s%u:%s/%u", i == 0 ? "" : " ",
+                            peek_u16(chunk, at),
+                            program->enums[peek_u16(chunk, at + 2)]
+                                ->name,
+                            peek_u16(chunk, at + 4));
+                }
+                fputc(']', out);
+                break;
+            }
             case FREYA_OPCODE_BUILD_STRUCT:
             case FREYA_OPCODE_BUILD_STRUCT_FUSED: {
                 uint16_t index = peek_u16(chunk, offset);
