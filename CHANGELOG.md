@@ -311,9 +311,10 @@ the current forms.
   compiles in the JIT and splices into a synchronous
   caller instead of running the whole body on the
   virtual machine: the deferred cleanup watermark
-  rebases into the inline locals, and a single cleanup
-  body splices at its run site instead of entering a
-  cleanup frame. Cleanup order on normal, return,
+  rebases into the inline locals, and the eligible
+  cleanups a run site pops splice there in reverse
+  registration order instead of entering a cleanup
+  frame each. Cleanup order on normal, return,
   break, continue, and error paths, finalizer order,
   error spans, exit status, and the recursion limit
   are unchanged. A generator or asynchronous body

@@ -55,7 +55,15 @@
    callee frame would have released, before its cleanup, at the
    matching DEFER_RUN and on the frame error unwind alike; the
    splice counts in the shared depth while it runs, because the
-   cleanup call enters at the callee depth. A generator or
+   cleanup call enters at the callee depth. At a DEFER_RUN the
+   proven abstract defer stack names the cleanups the run pops,
+   and the eligible prefix of the batch splices in reverse
+   registration order - watermark release, record discard, and
+   guarded closure splice per cleanup - above the operand the
+   run preserves, with the rest of the batch on the segment
+   record run; a cleanup error or exit leaves the remaining
+   records for the frame error unwind, suppressed under the
+   first outcome as on the VM. A generator or
    asynchronous frame in the splice chain keeps a defer body in
    its own frame: the chain frame suspends with its records
    packed against the saved stack, which names no segment. A
@@ -1328,7 +1336,7 @@ static int callee_plan(const FreyaCompiledProgram *program,
     if (general && chunk_has_defer(&callee->chunk)) {
         /* A defer body splices as its own transform even
            when it is otherwise a leaf, so the transform can
-           splice a single cleanup body at its DEFER_RUN
+           splice its cleanup bodies at their DEFER_RUN
            sites; when it cannot, the identity body below
            still splices with the segment record. */
         leaf = 0;
@@ -1480,6 +1488,261 @@ void freya_jit_inlined_free(FreyaJitInlined *inlined) {
     memset(inlined, 0, sizeof *inlined);
 }
 
+/* Deferred cleanup splice plans for one chunk, by
+   DEFER_RUN offset. A dataflow over the chunk proves the
+   abstract defer stack - the registration sites whose
+   records stand on the shared defer stack, oldest first -
+   at every instruction: entry is empty, a DEFER_PUSH
+   appends its site, a DEFER_RUN pops its count, and a
+   join whose predecessors disagree, a stack past the
+   depth bound, or a run popping past the proven stack
+   makes the state unknown and its runs keep the segment
+   record run. A run plan names the eligible cleanups it
+   pops, last registered first, up to the candidate
+   bound; the rest of the batch keeps the segment run.
+   A cleanup is eligible when its MAKE_CLOSURE stands
+   right before the push and it is a synchronous arity
+   zero body inside the splice size, locals, and capture
+   bounds, exactly as a guarded closure candidate. The
+   generated sequence loads each discarded closure above
+   the operand the run preserves, exactly as the single
+   cleanup sequence did, so a run splices only at operand
+   depth zero, or at depth one when the batch is a single
+   cleanup or the preserved operand is a scalar or string
+   return value: a heap preserved operand releases on the
+   error unwind before the remaining cleanups of a batch,
+   where the VM releases it after the batch, and its
+   finalizer would order against them differently. A deeper
+   run, whose temporaries below the preserved operand the VM
+   releases before the batch, a generator or asynchronous
+   frame anywhere in the splice
+   chain, and a cleanup past the bounds keep the segment
+   run, where the records pack against the suspended
+   stack or the operand stack the sequence cannot name.
+   Returns NULL when no run in the chunk splices. */
+#define FREYA_JIT_INLINE_MAX_DEFER_DEPTH 16
+
+typedef struct {
+    int32_t cleanup;
+    uint16_t watermark;
+} DeferStep;
+
+typedef struct {
+    DeferStep steps[FREYA_JIT_INLINE_MAX_CANDIDATES];
+    size_t count;
+    size_t remaining;
+} DeferRunPlan;
+
+typedef struct {
+    int32_t cleanup;
+    uint16_t watermark;
+} DeferPushInfo;
+
+typedef struct {
+    int16_t length; /* -2 unvisited, -1 unknown */
+    int32_t stack[FREYA_JIT_INLINE_MAX_DEFER_DEPTH];
+} DeferState;
+
+static DeferRunPlan *defer_run_plans(
+    const FreyaCompiledProgram *program,
+    const FreyaCompiledFunction *caller,
+    const int32_t *caller_depths, const size_t *chain,
+    size_t chain_len) {
+    const FreyaChunk *chunk = &caller->chunk;
+    DeferRunPlan *plans = NULL;
+    DeferPushInfo *pushes = NULL;
+    int32_t *push_at = NULL;
+    uint8_t *boundary = NULL;
+    DeferState *states = NULL;
+    size_t *worklist = NULL;
+    size_t push_count = 0;
+    size_t work_count = 0;
+    size_t ip = 0;
+    size_t prev = SIZE_MAX;
+    size_t i;
+    int any = 0;
+    if (caller->is_generator || caller->is_async ||
+        caller->max_locals > 65534 || chunk->count == 0) {
+        return NULL;
+    }
+    for (i = 0; i < chain_len; i++) {
+        if (chain[i] >= program->function_count ||
+            program->functions[chain[i]].is_generator ||
+            program->functions[chain[i]].is_async) {
+            return NULL;
+        }
+    }
+    plans = (DeferRunPlan *)calloc(chunk->count, sizeof *plans);
+    pushes = (DeferPushInfo *)malloc(chunk->count *
+                                     sizeof *pushes);
+    push_at = (int32_t *)malloc(chunk->count * sizeof *push_at);
+    boundary = (uint8_t *)calloc(chunk->count, 1);
+    states = (DeferState *)malloc(chunk->count * sizeof *states);
+    worklist = (size_t *)malloc((2 * chunk->count + 2) *
+                                sizeof *worklist);
+    if (plans == NULL || pushes == NULL || push_at == NULL ||
+        boundary == NULL || states == NULL || worklist == NULL) {
+        goto done;
+    }
+    for (i = 0; i < chunk->count; i++) {
+        push_at[i] = -1;
+        states[i].length = -2;
+    }
+    while (ip < chunk->count) {
+        FreyaOpcode opcode = (FreyaOpcode)chunk->code[ip];
+        size_t length =
+            freya_bytecode_instruction_length(chunk, ip);
+        if (length == 0 || ip + length > chunk->count) {
+            goto done;
+        }
+        boundary[ip] = 1;
+        if (opcode == FREYA_OPCODE_DEFER_PUSH) {
+            DeferPushInfo *push = &pushes[push_count];
+            push->cleanup = -1;
+            push->watermark = freya_jit_read_u16(chunk, ip + 1);
+            if (prev != SIZE_MAX &&
+                (FreyaOpcode)chunk->code[prev] ==
+                    FREYA_OPCODE_MAKE_CLOSURE &&
+                push->watermark <= caller->max_locals) {
+                int32_t cleanup =
+                    (int32_t)freya_jit_read_u16(chunk, prev + 1);
+                if (cleanup >= 0 &&
+                    (size_t)cleanup < program->function_count) {
+                    const FreyaCompiledFunction *fn =
+                        &program->functions[cleanup];
+                    if (freya_jit_read_u16(chunk, prev + 3) ==
+                            fn->capture_count &&
+                        !fn->is_generator && !fn->is_async &&
+                        !fn->is_foreign && !fn->is_native &&
+                        fn->arity == 0 && fn->inline_hint >= 0 &&
+                        fn->capture_count <=
+                            FREYA_JIT_INLINE_MAX_CAPTURES &&
+                        fn->chunk.count <=
+                            (size_t)FREYA_JIT_INLINE_MAX_CALLEE_BYTES *
+                                (fn->inline_hint > 0 ? 4 : 1) &&
+                        fn->max_locals <=
+                            (size_t)FREYA_JIT_INLINE_MAX_CALLEE_LOCALS *
+                                (fn->inline_hint > 0 ? 4 : 1)) {
+                        push->cleanup = cleanup;
+                    }
+                }
+            }
+            push_at[ip] = (int32_t)push_count;
+            push_count++;
+        }
+        prev = ip;
+        ip += length;
+    }
+    if (push_count == 0) {
+        goto done;
+    }
+    states[0].length = 0;
+    worklist[work_count++] = 0;
+    while (work_count > 0) {
+        size_t offset = worklist[--work_count];
+        FreyaOpcode opcode = (FreyaOpcode)chunk->code[offset];
+        size_t length =
+            freya_bytecode_instruction_length(chunk, offset);
+        DeferState transfer = states[offset];
+        size_t successors[2];
+        size_t successor_count = 0;
+        if (transfer.length >= 0 &&
+            opcode == FREYA_OPCODE_DEFER_PUSH) {
+            if (transfer.length >=
+                FREYA_JIT_INLINE_MAX_DEFER_DEPTH) {
+                transfer.length = -1;
+            } else {
+                transfer.stack[transfer.length++] =
+                    push_at[offset];
+            }
+        } else if (opcode == FREYA_OPCODE_DEFER_RUN) {
+            size_t count = freya_jit_read_u16(chunk, offset + 1);
+            plans[offset].count = 0;
+            plans[offset].remaining = count;
+            if (transfer.length < 0 ||
+                count > (size_t)transfer.length) {
+                transfer.length = -1;
+            } else {
+                size_t steps = 0;
+                while (steps < count &&
+                       steps < FREYA_JIT_INLINE_MAX_CANDIDATES &&
+                       pushes[transfer.stack[transfer.length - 1 -
+                                              (int16_t)steps]]
+                               .cleanup >= 0) {
+                    DeferPushInfo *push =
+                        &pushes[transfer.stack[transfer.length - 1 -
+                                               (int16_t)steps]];
+                    plans[offset].steps[steps].cleanup =
+                        push->cleanup;
+                    plans[offset].steps[steps].watermark =
+                        push->watermark;
+                    steps++;
+                }
+                if (caller_depths == NULL ||
+                    caller_depths[offset] < 0 ||
+                    caller_depths[offset] > 1 ||
+                    (count > 1 && caller_depths[offset] == 1 &&
+                     (caller->has_reference_signature ||
+                      caller->return_kind > FREYA_TYPE_STRING))) {
+                    steps = 0;
+                }
+                plans[offset].count = steps;
+                plans[offset].remaining = count - steps;
+                transfer.length -= (int16_t)count;
+            }
+        }
+        if (opcode == FREYA_OPCODE_RETURN) {
+            continue;
+        }
+        if (freya_opcode_is_jump(opcode)) {
+            int64_t target = (int64_t)offset + (int64_t)length +
+                             freya_jit_read_i32(chunk, offset + 1);
+            if (target >= 0 && target < (int64_t)chunk->count &&
+                boundary[target]) {
+                successors[successor_count++] = (size_t)target;
+            }
+        }
+        if (opcode != FREYA_OPCODE_JUMP &&
+            offset + length < chunk->count) {
+            successors[successor_count++] = offset + length;
+        }
+        for (i = 0; i < successor_count; i++) {
+            size_t successor = successors[i];
+            DeferState *state = &states[successor];
+            if (state->length == -2) {
+                *state = transfer;
+                worklist[work_count++] = successor;
+            } else if (state->length >= 0 &&
+                       (transfer.length < 0 ||
+                        transfer.length != state->length ||
+                        memcmp(transfer.stack, state->stack,
+                               (size_t)state->length *
+                                   sizeof *state->stack) != 0)) {
+                state->length = -1;
+                plans[successor].count = 0;
+                worklist[work_count++] = successor;
+            }
+        }
+    }
+    for (i = 0; i < chunk->count; i++) {
+        if (plans[i].count > 0) {
+            any = 1;
+            break;
+        }
+    }
+done:
+    free(pushes);
+    free(push_at);
+    free(boundary);
+    free(states);
+    free(worklist);
+    if (!any) {
+        free(plans);
+        return NULL;
+    }
+    return plans;
+}
+
 static int inline_callees(const FreyaCompiledProgram *program,
                           size_t function_index,
                           size_t caller_max_stack, int general,
@@ -1510,17 +1773,16 @@ static int inline_callees(const FreyaCompiledProgram *program,
     /* A borrowed dynamic splice needs no deferred cleanup
        in any frame of the splice chain; see the header. */
     int borrow_chain_clean = general;
-    /* The single deferred cleanup of this chunk whose body
-       splices at its DEFER_RUN sites, or -1: exactly one
-       DEFER_PUSH, created by the MAKE_CLOSURE right before
-       it, every DEFER_RUN running that one cleanup, in a
-       synchronous chain. The generated run sequence
-       releases the watermark locals, discards the record
-       into a scratch local, and calls the closure through
-       the guarded splice, so the cleanup pays no frame.
-       Any other defer shape keeps the segment record run. */
-    int32_t defer_cleanup = -1;
-    uint16_t defer_watermark = 0;
+    /* Deferred cleanup splice plans by DEFER_RUN offset,
+       or NULL when no run in this chunk splices: the
+       abstract defer stack proof in defer_run_plans names
+       the eligible cleanups each run pops, and the
+       generated sequence releases each watermark's locals,
+       discards each record into a scratch local, and calls
+       each closure through the guarded splice in reverse
+       registration order, so no cleanup pays a frame. Any
+       other defer shape keeps the segment record run. */
+    DeferRunPlan *defer_plans = NULL;
     FreyaJitCandidates candidates;
     memset(&candidates, 0, sizeof candidates);
     memset(out, 0, sizeof *out);
@@ -1562,83 +1824,9 @@ static int inline_callees(const FreyaCompiledProgram *program,
                 borrow_chain_clean = 0;
             }
         }
-        {
-            size_t scan = 0;
-            size_t prev = SIZE_MAX;
-            size_t pushes = 0;
-            size_t runs = 0;
-            int32_t cleanup = -1;
-            uint16_t watermark = 0;
-            int ok = !caller->is_generator && !caller->is_async &&
-                     caller->max_locals <= 65534;
-            for (link = 0; ok && link < chain_len; link++) {
-                if (chain[link] >= program->function_count ||
-                    program->functions[chain[link]].is_generator ||
-                    program->functions[chain[link]].is_async) {
-                    ok = 0;
-                }
-            }
-            while (ok && scan < chunk->count) {
-                FreyaOpcode scan_opcode =
-                    (FreyaOpcode)chunk->code[scan];
-                size_t scan_length =
-                    freya_bytecode_instruction_length(chunk,
-                                                      scan);
-                if (scan_length == 0) {
-                    ok = 0;
-                    break;
-                }
-                if (scan_opcode == FREYA_OPCODE_DEFER_PUSH) {
-                    pushes++;
-                    watermark =
-                        freya_jit_read_u16(chunk, scan + 1);
-                    if (prev == SIZE_MAX ||
-                        (FreyaOpcode)chunk->code[prev] !=
-                            FREYA_OPCODE_MAKE_CLOSURE ||
-                        watermark > caller->max_locals) {
-                        ok = 0;
-                    } else {
-                        cleanup = (int32_t)freya_jit_read_u16(
-                            chunk, prev + 1);
-                        if (cleanup < 0 ||
-                            (size_t)cleanup >=
-                                program->function_count ||
-                            freya_jit_read_u16(chunk, prev + 3) !=
-                                program->functions[cleanup]
-                                    .capture_count) {
-                            ok = 0;
-                        }
-                    }
-                } else if (scan_opcode ==
-                           FREYA_OPCODE_DEFER_RUN) {
-                    runs++;
-                    if (freya_jit_read_u16(chunk, scan + 1) !=
-                        1) {
-                        ok = 0;
-                    }
-                }
-                prev = scan;
-                scan += scan_length;
-            }
-            if (ok && pushes == 1 && runs >= 1 && cleanup >= 0) {
-                const FreyaCompiledFunction *fn =
-                    &program->functions[cleanup];
-                if (!fn->is_generator && !fn->is_async &&
-                    !fn->is_foreign && !fn->is_native &&
-                    fn->arity == 0 && fn->inline_hint >= 0 &&
-                    fn->capture_count <=
-                        FREYA_JIT_INLINE_MAX_CAPTURES &&
-                    fn->chunk.count <=
-                        (size_t)FREYA_JIT_INLINE_MAX_CALLEE_BYTES *
-                            (fn->inline_hint > 0 ? 4 : 1) &&
-                    fn->max_locals <=
-                        (size_t)FREYA_JIT_INLINE_MAX_CALLEE_LOCALS *
-                            (fn->inline_hint > 0 ? 4 : 1)) {
-                    defer_cleanup = cleanup;
-                    defer_watermark = watermark;
-                }
-            }
-        }
+        defer_plans = defer_run_plans(program, caller,
+                                      caller_depths, chain,
+                                      chain_len);
         /* Count the sites the loop below can splice, with
            the same candidate and depth conditions, so the
            budget share of a guarded chain knows how many
@@ -1662,7 +1850,8 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     (scan_opcode == FREYA_OPCODE_CALL ||
                      scan_opcode == FREYA_OPCODE_CALL_METHOD)) {
                     splice_sites_total++;
-                } else if (defer_cleanup >= 0 &&
+                } else if (defer_plans != NULL &&
+                           defer_plans[scan].count > 0 &&
                            scan + scan_length < chunk->count &&
                            scan_opcode ==
                                FREYA_OPCODE_DEFER_RUN) {
@@ -1712,7 +1901,8 @@ static int inline_callees(const FreyaCompiledProgram *program,
         if (general && ip + length < chunk->count &&
             (opcode == FREYA_OPCODE_CALL ||
              opcode == FREYA_OPCODE_CALL_METHOD ||
-             (defer_cleanup >= 0 &&
+             (defer_plans != NULL &&
+              defer_plans[ip].count > 0 &&
               opcode == FREYA_OPCODE_DEFER_RUN) ||
              (opcode == FREYA_OPCODE_CALL_CORE_METHOD &&
               core_map_site(program, chunk, ip, length, depth,
@@ -1728,7 +1918,8 @@ static int inline_callees(const FreyaCompiledProgram *program,
             splice_sites_seen++;
             if (opcode == FREYA_OPCODE_CALL_VALUE ||
                 opcode == FREYA_OPCODE_CALL_DYNAMIC ||
-                (defer_cleanup >= 0 &&
+                (defer_plans != NULL &&
+                 defer_plans[ip].count > 0 &&
                  opcode == FREYA_OPCODE_DEFER_RUN) ||
                 (opcode == FREYA_OPCODE_CALL_CORE_METHOD &&
                  candidates.closure[0] != NULL &&
@@ -1753,7 +1944,8 @@ static int inline_callees(const FreyaCompiledProgram *program,
               candidates.dynamic[0][ip] >= 0 &&
               depth > freya_jit_read_u16(chunk, ip + 3)) ||
              (opcode == FREYA_OPCODE_DEFER_RUN && general &&
-              defer_cleanup >= 0)) &&
+              defer_plans != NULL &&
+              defer_plans[ip].count > 0)) &&
             ip + length < chunk->count &&
             inlined_bytes < FREYA_JIT_INLINE_MAX_TOTAL_BYTES) {
             int is_core_map =
@@ -1774,10 +1966,15 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     : freya_jit_read_u16(
                           chunk, ip + (is_closure ? 1 : 3));
             /* The operand depth at the DEFER_RUN itself;
-               the generated sequence loads the discarded
-               closure on top of it, so the splice site
-               below sees one more operand. */
+               the generated sequence loads each discarded
+               closure above the operand the run preserves,
+               so the splice site below sees one more
+               operand, and each cleanup result pops back
+               to the run depth for the next cleanup. */
             int32_t run_depth = depth;
+            const DeferRunPlan *defer_plan =
+                is_defer_run ? &defer_plans[ip] : NULL;
+            int defer_first = 1;
             if (is_defer_run && depth >= 0) {
                 depth++;
             }
@@ -1829,13 +2026,22 @@ static int inline_callees(const FreyaCompiledProgram *program,
             size_t site_budget =
                 FREYA_JIT_INLINE_MAX_TOTAL_BYTES - inlined_bytes;
             size_t site_used =
-                is_core_map
-                    ? FREYA_JIT_CORE_MAP_SEQUENCE_BYTES
-                    : is_defer_run
-                          ? 3 * (caller->max_locals -
-                                 defer_watermark) +
-                                13
-                          : 0;
+                is_core_map ? FREYA_JIT_CORE_MAP_SEQUENCE_BYTES
+                            : 0;
+            if (is_defer_run) {
+                size_t step;
+                /* The segment run that may take the rest
+                   of the batch counts against the budget
+                   with the generated sequences. */
+                site_used = 3;
+                for (step = 0; step < defer_plan->count;
+                     step++) {
+                    site_used +=
+                        3 * (caller->max_locals -
+                             defer_plan->steps[step].watermark) +
+                        13;
+                }
+            }
             if (is_guarded) {
                 size_t remaining = site_budget;
                 size_t guarded_remaining =
@@ -1884,7 +2090,20 @@ static int inline_callees(const FreyaCompiledProgram *program,
             size_t skip_jumps[FREYA_JIT_INLINE_MAX_CANDIDATES];
             size_t skip_count = 0;
             if (is_defer_run) {
-                candidate_list[candidate_count++] = defer_cleanup;
+                /* The candidates are the batch itself, in
+                   pop order, spliced one after another; a
+                   guard miss calls that cleanup through the
+                   shared helper and the sequence continues
+                   with the next cleanup, and a plan failure
+                   stops the sequence so the segment run
+                   below takes the rest of the batch in
+                   registration order. */
+                size_t step;
+                for (step = 0; step < defer_plan->count;
+                     step++) {
+                    candidate_list[candidate_count++] =
+                        defer_plan->steps[step].cleanup;
+                }
             } else if (is_guarded &&
                        !(is_core_map &&
                          candidates.closure[0] == NULL)) {
@@ -2089,8 +2308,9 @@ static int inline_callees(const FreyaCompiledProgram *program,
                    on. */
                 if (is_defer_run) {
                     size_t slot = caller->max_locals;
-                    int first = 1;
-                    while (slot > defer_watermark) {
+                    uint16_t watermark =
+                        defer_plan->steps[candidate_at].watermark;
+                    while (slot > watermark) {
                         uint8_t release[3];
                         size_t at = builder.count;
                         slot--;
@@ -2106,9 +2326,9 @@ static int inline_callees(const FreyaCompiledProgram *program,
                             callee_plan_free(&plan);
                             goto fail;
                         }
-                        if (first) {
+                        if (defer_first) {
                             builder.caller_insn[at] = 1;
-                            first = 0;
+                            defer_first = 0;
                         }
                     }
                     {
@@ -2127,8 +2347,9 @@ static int inline_callees(const FreyaCompiledProgram *program,
                             callee_plan_free(&plan);
                             goto fail;
                         }
-                        if (first) {
+                        if (defer_first) {
                             builder.caller_insn[at] = 1;
+                            defer_first = 0;
                         }
                         builder.inline_check[at] = 13;
                         builder.sites[at].base =
@@ -2635,6 +2856,37 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     builder.sites[flagged_offset].end_offset =
                         (uint32_t)builder.count;
                 }
+                if (is_defer_run) {
+                    /* Both the spliced cleanup and a guard
+                       miss helper call land here with the
+                       cleanup result above the operands the
+                       batch preserved. Drop it and release
+                       the scratch local that held the
+                       discarded closure, restoring the
+                       run depth and the inline area
+                       invariant before the next cleanup. */
+                    uint8_t pop[1];
+                    uint8_t release[3];
+                    pop[0] = (uint8_t)FREYA_OPCODE_POP;
+                    if (!builder_emit(&builder, pop, 1,
+                                      (uint32_t)function_index,
+                                      (uint32_t)ip, depth)) {
+                        callee_plan_free(&plan);
+                        goto fail;
+                    }
+                    release[0] =
+                        (uint8_t)FREYA_OPCODE_RELEASE_LOCAL;
+                    release[1] =
+                        (uint8_t)(caller->max_locals & 0xff);
+                    release[2] =
+                        (uint8_t)(caller->max_locals >> 8);
+                    if (!builder_emit(&builder, release, 3,
+                                      (uint32_t)function_index,
+                                      (uint32_t)ip, run_depth)) {
+                        callee_plan_free(&plan);
+                        goto fail;
+                    }
+                }
                 if ((is_core_map ? 2
                      : is_defer_run ? 1
                                     : 0) +
@@ -2662,12 +2914,16 @@ static int inline_callees(const FreyaCompiledProgram *program,
                 callee_plan_free(&plan);
                 sites++;
                 emitted++;
-                if (previous_flagged != SIZE_MAX) {
-                    builder.sites[previous_flagged].miss_offset =
-                        (uint32_t)flagged_offset;
+                if (!is_defer_run) {
+                    if (previous_flagged != SIZE_MAX) {
+                        builder.sites[previous_flagged]
+                            .miss_offset =
+                            (uint32_t)flagged_offset;
+                    }
+                    previous_flagged = flagged_offset;
                 }
-                previous_flagged = flagged_offset;
-                if (candidate_at + 1 < candidate_count) {
+                if (!is_defer_run &&
+                    candidate_at + 1 < candidate_count) {
                     /* Skip the remaining splices on this
                        candidate's exit path. inline_check 7
                        keeps the caller-jump relocation pass
@@ -2689,6 +2945,8 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     builder.inline_check[skip_jump] = 7;
                     skip_jumps[skip_count++] = skip_jump;
                 }
+            } else if (is_defer_run) {
+                break;
             }
             }
             {
@@ -2737,50 +2995,48 @@ static int inline_callees(const FreyaCompiledProgram *program,
                 ip += length;
                 continue;
             }
-            if (is_defer_run && emitted > 0) {
-                /* Both the spliced cleanup and a guard-miss
-                   helper call land here with the cleanup
-                   result above the operands the DEFER_RUN
-                   preserved. Drop it and release the
-                   scratch local that held the discarded
-                   closure, restoring the run depth and the
-                   inline area invariant. */
-                uint8_t pop[1];
-                uint8_t release[3];
-                pop[0] = (uint8_t)FREYA_OPCODE_POP;
-                if (!builder_emit(&builder, pop, 1,
-                                  (uint32_t)function_index,
-                                  (uint32_t)ip, depth)) {
-                    goto fail;
+            if (is_defer_run) {
+                /* The rest of the batch - cleanups past the
+                   plan bound, an ineligible cleanup below
+                   the spliced prefix, or the cleanups a
+                   plan failure stopped at - keeps the
+                   segment record run at the run depth. A
+                   cleanup error in the spliced prefix never
+                   reaches here: the remaining records run
+                   on the frame error unwind, suppressed
+                   under the first outcome. */
+                size_t remaining = defer_plan->remaining +
+                                   (defer_plan->count - emitted);
+                size_t step;
+                if (remaining > 0) {
+                    uint8_t run[3];
+                    size_t at = builder.count;
+                    run[0] = (uint8_t)FREYA_OPCODE_DEFER_RUN;
+                    run[1] = (uint8_t)(remaining & 0xff);
+                    run[2] = (uint8_t)(remaining >> 8);
+                    if (!builder_emit(&builder, run, 3,
+                                      (uint32_t)function_index,
+                                      (uint32_t)ip, run_depth)) {
+                        goto fail;
+                    }
+                    if (defer_first) {
+                        builder.caller_insn[at] = 1;
+                        defer_first = 0;
+                    }
+                    inlined_bytes += 3;
                 }
-                release[0] =
-                    (uint8_t)FREYA_OPCODE_RELEASE_LOCAL;
-                release[1] =
-                    (uint8_t)(caller->max_locals & 0xff);
-                release[2] =
-                    (uint8_t)(caller->max_locals >> 8);
-                if (!builder_emit(&builder, release, 3,
-                                  (uint32_t)function_index,
-                                  (uint32_t)ip, run_depth)) {
-                    goto fail;
+                for (step = 0; step < emitted; step++) {
+                    inlined_bytes +=
+                        3 * (caller->max_locals -
+                             defer_plan->steps[step].watermark) +
+                        13;
                 }
-                inlined_bytes +=
-                    3 * (caller->max_locals - defer_watermark) +
-                    13;
                 ip += length;
                 continue;
             }
             if (emitted > 0) {
                 ip += length;
                 continue;
-            }
-            if (is_defer_run) {
-                /* The cleanup plan failed, so the ordinary
-                   segment run below copies at the depth the
-                   DEFER_RUN itself runs at, not the depth
-                   the generated closure load would have
-                   added above it. */
-                depth = run_depth;
             }
         }
         /* Ordinary instruction: copy it, relocating jumps by the
@@ -2803,6 +3059,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
         ip += length;
     }
     freya_jit_candidates_free(&candidates);
+    free(defer_plans);
     if (sites == 0) {
         builder_free(&builder);
         free(constants);
@@ -2893,6 +3150,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
     return 1;
 fail:
     freya_jit_candidates_free(&candidates);
+    free(defer_plans);
     builder_free(&builder);
     free(constants);
     free(constant_ptrs);
