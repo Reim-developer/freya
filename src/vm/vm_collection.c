@@ -1066,93 +1066,233 @@ static FreyaValue collection_clone_spine(const FreyaValue *collection) {
     return clone;
 }
 
+/* How a spine copy maps source elements onto the
+   result: a prefix of length elements (the clone,
+   share, and copy-on-write push, pop, and sort
+   spine), every element with a void slot opened at
+   an index (copy-on-write insert), every element but
+   the one at an index (copy-on-write remove), or
+   every element in reverse order (copy-on-write
+   reverse). */
+typedef enum {
+    SPINE_PREFIX,
+    SPINE_INSERT,
+    SPINE_REMOVE,
+    SPINE_REVERSE
+} SpineCopyKind;
+
+/* The source index the copied element at destination
+   position at takes, for every kind but SPINE_INSERT
+   at its void slot, which copies nothing. */
+static size_t spine_source_index(SpineCopyKind kind,
+                                 size_t source_length,
+                                 size_t at, size_t position) {
+    switch (kind) {
+    case SPINE_INSERT:
+        return position < at ? position : position - 1;
+    case SPINE_REMOVE:
+        return position < at ? position : position + 1;
+    case SPINE_REVERSE:
+        return source_length - 1 - position;
+    case SPINE_PREFIX:
+    default:
+        return position;
+    }
+}
+
 /* A bare shallow copy of an array spine in either
    form into a result of length elements, always bare,
-   the copied prefix retained and void slots past it:
-   the items copy across in
+   the copied elements retained and every slot the
+   mapping leaves open void: the items copy across in
    bulk and retain in place, as in the collection
    clone. An array of tuples of one length - an
    entries snapshot above all - copies onto a fresh
    slab of its own instead of a private field
    allocation per tuple: two heap objects however many
    tuples it holds, the fields copied tuple by tuple
-   in order and retained in place across the slab in
-   the same order the per-tuple copies retained them,
-   every range or nested-enumeration field fusing its
-   payload slot into the slab tail instead of
-   retaining behind a private slot per tuple. The
+   in destination order and retained in place across
+   the slab, every range or nested-enumeration field
+   fusing its payload slot into the slab tail instead
+   of retaining behind a private slot per tuple. The
    slab is new storage, never the source slab, so a
    place write through the copy's tuple fields lands
    in the copy alone and the source tuples keep their
    fields, exactly as the private copies kept them. A
    mixed array, and a tuple count past the slab
-   distance bound, keeps the bulk item copy. The
-   clone, share, and copy-on-write push, pop, and
-   sort paths all copy the spine here, so a tuple
-   array pays the slab however its copy is forced. */
-static FreyaValue array_spine_copy(const FreyaValue *value,
-                                   size_t length) {
+   distance bound, keeps the bulk item copy. Every
+   copy-on-write spine copy lands here, so a tuple
+   array pays the slab however its copy is forced and
+   a scalar or string spine retains in bulk instead
+   of one retain call per element. Ownership is the
+   shallow-copy ownership either way: the caller keeps
+   the source alive until the copy returns, the copy
+   owns exactly the retains it took, and the void
+   insert slot owns nothing until the caller stores
+   the inserted element into it. */
+static FreyaValue array_spine_copy_mapped(
+    const FreyaValue *value, size_t length, size_t at,
+    SpineCopyKind kind) {
     const FreyaValue *backing = freya_array_backing(value);
-    size_t shared = backing->array->length < length
-                        ? backing->array->length
-                        : length;
+    size_t source_length = backing->array->length;
+    size_t copied = kind == SPINE_PREFIX
+                        ? (source_length < length
+                               ? source_length
+                               : length)
+                    : kind == SPINE_REMOVE ? source_length - 1
+                                           : source_length;
     size_t i;
-    if (shared > 0 &&
-        backing->array->items[0].kind == FREYA_TYPE_TUPLE) {
-        size_t fields = backing->array->items[0].tuple_length;
-        int uniform = fields == 0 ||
-                      shared <= (size_t)UINT32_MAX / fields;
-        for (i = 1; uniform && i < shared; i++) {
-            FreyaValue item = backing->array->items[i];
-            uniform = item.kind == FREYA_TYPE_TUPLE &&
-                      item.tuple_length == fields;
-        }
-        if (uniform) {
-            FreyaValue *slab_fields = NULL;
-            FreyaValue *slab_tail = NULL;
-            size_t tail = 0;
-            FreyaValue clone;
-            for (i = 0; i < shared; i++) {
-                size_t j;
-                for (j = 0; j < fields; j++) {
-                    if (freya_value_enum_tail_candidate(
-                            &backing->array->items[i]
-                                 .tuple_fields[j])) {
-                        tail++;
+    if (copied > 0) {
+        size_t first = spine_source_index(
+            kind, source_length, at,
+            kind == SPINE_INSERT && at == 0 ? 1 : 0);
+        if (backing->array->items[first].kind ==
+            FREYA_TYPE_TUPLE) {
+            size_t fields =
+                backing->array->items[first].tuple_length;
+            int uniform =
+                fields == 0 ||
+                copied <= (size_t)UINT32_MAX / fields;
+            for (i = 0; uniform && i < copied; i++) {
+                size_t position =
+                    kind == SPINE_INSERT && i >= at ? i + 1
+                                                    : i;
+                FreyaValue item = backing->array->items[
+                    spine_source_index(kind, source_length,
+                                       at, position)];
+                uniform = item.kind == FREYA_TYPE_TUPLE &&
+                          item.tuple_length == fields;
+            }
+            if (uniform) {
+                FreyaValue *slab_fields = NULL;
+                FreyaValue *slab_tail = NULL;
+                size_t tail = 0;
+                FreyaValue clone;
+                for (i = 0; i < copied; i++) {
+                    size_t position =
+                        kind == SPINE_INSERT && i >= at
+                            ? i + 1
+                            : i;
+                    const FreyaValue *tuple =
+                        &backing->array->items[
+                            spine_source_index(
+                                kind, source_length, at,
+                                position)];
+                    size_t j;
+                    for (j = 0; j < fields; j++) {
+                        if (freya_value_enum_tail_candidate(
+                                &tuple->tuple_fields[j])) {
+                            tail++;
+                        }
                     }
                 }
-            }
-            clone = freya_value_tuple_array(shared, fields,
-                                            tail, length,
-                                            &slab_fields,
-                                            &slab_tail);
-            if (fields > 0) {
-                for (i = 0; i < shared; i++) {
-                    memcpy(slab_fields + i * fields,
-                           backing->array->items[i]
-                               .tuple_fields,
-                           fields * sizeof *slab_fields);
+                clone = freya_value_tuple_array(
+                    copied, fields, tail, length,
+                    &slab_fields, &slab_tail);
+                if (fields > 0) {
+                    for (i = 0; i < copied; i++) {
+                        size_t position =
+                            kind == SPINE_INSERT && i >= at
+                                ? i + 1
+                                : i;
+                        memcpy(
+                            slab_fields + i * fields,
+                            backing->array->items[
+                                spine_source_index(
+                                    kind, source_length, at,
+                                    position)]
+                                .tuple_fields,
+                            fields * sizeof *slab_fields);
+                    }
+                    retain_tuple_fields_in_place(
+                        slab_fields, copied * fields,
+                        slab_tail, tail);
                 }
-                retain_tuple_fields_in_place(
-                    slab_fields, shared * fields, slab_tail,
-                    tail);
+                clone.array->length = length;
+                if (kind == SPINE_INSERT) {
+                    /* The tuple descriptors land in
+                       destination order from slot zero;
+                       shift the tail past the insert
+                       index to open its slot. A
+                       descriptor names its fields by
+                       slab distance, so moving the
+                       descriptor moves no field. */
+                    memmove(clone.array->items + at + 1,
+                            clone.array->items + at,
+                            (copied - at) *
+                                sizeof *clone.array->items);
+                    clone.array->items[at] =
+                        freya_value_void();
+                } else if (length > copied) {
+                    memset(clone.array->items + copied, 0,
+                           (length - copied) *
+                               sizeof *clone.array->items);
+                }
+                return clone;
             }
-            clone.array->length = length;
-            if (length > shared) {
-                memset(clone.array->items + shared, 0,
-                       (length - shared) *
-                           sizeof *clone.array->items);
-            }
-            return clone;
         }
     }
     {
-        FreyaValue clone = freya_value_array(length);
-        memcpy(clone.array->items, backing->array->items,
-               shared * sizeof *clone.array->items);
-        retain_slots_in_place(clone.array->items, shared);
+        FreyaValue clone = freya_value_array_raw(length);
+        switch (kind) {
+        case SPINE_INSERT:
+            memcpy(clone.array->items,
+                   backing->array->items,
+                   at * sizeof *clone.array->items);
+            memcpy(clone.array->items + at + 1,
+                   backing->array->items + at,
+                   (copied - at) *
+                       sizeof *clone.array->items);
+            clone.array->items[at] = freya_value_void();
+            retain_slots_in_place(clone.array->items, at);
+            retain_slots_in_place(
+                clone.array->items + at + 1, copied - at);
+            break;
+        case SPINE_REMOVE:
+            memcpy(clone.array->items,
+                   backing->array->items,
+                   at * sizeof *clone.array->items);
+            memcpy(clone.array->items + at,
+                   backing->array->items + at + 1,
+                   (copied - at) *
+                       sizeof *clone.array->items);
+            retain_slots_in_place(clone.array->items,
+                                  copied);
+            break;
+        case SPINE_REVERSE:
+            memcpy(clone.array->items,
+                   backing->array->items,
+                   copied * sizeof *clone.array->items);
+            for (i = 0; i < copied / 2; i++) {
+                FreyaValue swap = clone.array->items[i];
+                clone.array->items[i] =
+                    clone.array->items[copied - 1 - i];
+                clone.array->items[copied - 1 - i] = swap;
+            }
+            retain_slots_in_place(clone.array->items,
+                                  copied);
+            break;
+        case SPINE_PREFIX:
+        default:
+            memcpy(clone.array->items,
+                   backing->array->items,
+                   copied * sizeof *clone.array->items);
+            if (length > copied) {
+                memset(clone.array->items + copied, 0,
+                       (length - copied) *
+                           sizeof *clone.array->items);
+            }
+            retain_slots_in_place(clone.array->items,
+                                  copied);
+            break;
+        }
         return clone;
     }
+}
+
+static FreyaValue array_spine_copy(const FreyaValue *value,
+                                   size_t length) {
+    return array_spine_copy_mapped(value, length, 0,
+                                   SPINE_PREFIX);
 }
 
 static FreyaValue array_clone_spine(const FreyaValue *value) {
@@ -1162,6 +1302,27 @@ static FreyaValue array_clone_spine(const FreyaValue *value) {
 FreyaValue freya_vm_array_copy(const FreyaValue *source,
                                size_t length) {
     return array_spine_copy(source, length);
+}
+
+FreyaValue freya_vm_array_insert_copy(
+    const FreyaValue *source, size_t at) {
+    return array_spine_copy_mapped(
+        source, freya_array_length(source) + 1, at,
+        SPINE_INSERT);
+}
+
+FreyaValue freya_vm_array_remove_copy(
+    const FreyaValue *source, size_t at) {
+    return array_spine_copy_mapped(
+        source, freya_array_length(source) - 1, at,
+        SPINE_REMOVE);
+}
+
+FreyaValue freya_vm_array_reverse_copy(
+    const FreyaValue *source) {
+    return array_spine_copy_mapped(
+        source, freya_array_length(source), 0,
+        SPINE_REVERSE);
 }
 
 FreyaValue freya_vm_container_clone(const FreyaValue *value) {
