@@ -815,54 +815,73 @@ typedef struct {
     size_t slots;
 } TupleSlab;
 
-FreyaValue freya_value_tuple_array(size_t count, size_t length,
-                                   size_t tail, size_t capacity,
-                                   FreyaValue **fields_out,
-                                   FreyaValue **tail_out) {
+void freya_value_tuple_slab(size_t length, size_t count,
+                            size_t tail,
+                            FreyaValue *descriptors,
+                            size_t descriptor_stride,
+                            FreyaValue **fields_out,
+                            FreyaValue **tail_out) {
     FreyaValue *storage;
-    FreyaValue result;
     TupleSlab *slab;
     size_t i;
     *fields_out = NULL;
     *tail_out = NULL;
     if (count == 0) {
-        return freya_value_array(0);
+        return;
     }
     /* One slab for every tuple's fields, with the fused
        payload tail past them. The header count starts at
        the tuple count and each tuple records its slot
        distance back to the header in value_aux, so a
-       tuple that moves out of the array - a pop, an
+       tuple that moves out of its container - a pop, an
        index take, a sort swap followed by a drop of the
-       array - keeps the slab alive through its own
-       release, tail included, and the last sibling pools
-       it. A retained copy is an ordinary tuple with
-       private storage, as the retain walk already
-       builds. */
-    /* The field and tail slots stay uninitialized: both
-       callers copy every field across and fuse every
-       tail slot before the array escapes, and the array
-       is named by nothing else until then, so zeroing
-       the slab first is pure waste on the clone and
-       snapshot paths, as in freya_value_array_raw. */
+       array, a map remove - keeps the slab alive through
+       its own release, tail included, and the last
+       sibling pools it. A retained copy is an ordinary
+       tuple with private storage, as the retain walk
+       already builds. The descriptors land in strided
+       slots - array items, or the key, element, or
+       value slots of a cloned collection - and the slab
+       follows them, never the container allocation. The
+       field and tail slots stay uninitialized: the
+       caller copies every field across and fuses every
+       tail slot before any descriptor escapes, and the
+       container is named by nothing else until then, so
+       zeroing the slab first is pure waste on the clone
+       and snapshot paths, as in freya_value_array_raw. */
     storage = pool_alloc_slots(1 + count * length + tail);
     slab = (TupleSlab *)storage;
     slab->refcount = count;
     slab->slots = 1 + count * length + tail;
-    result = freya_value_array_with_capacity(count, capacity);
     for (i = 0; i < count; i++) {
         FreyaValue tuple = freya_value_void();
         tuple.kind = FREYA_TYPE_TUPLE;
         tuple.value_aux = (uint32_t)(1 + i * length);
         tuple.tuple_length = length;
         tuple.tuple_fields = storage + 1 + i * length;
-        result.array->items[i] = tuple;
+        descriptors[i * descriptor_stride] = tuple;
     }
     *fields_out = storage + 1;
     if (tail > 0) {
         *tail_out = storage + 1 + count * length;
     }
     freya_gc_on_allocation();
+}
+
+FreyaValue freya_value_tuple_array(size_t count, size_t length,
+                                   size_t tail, size_t capacity,
+                                   FreyaValue **fields_out,
+                                   FreyaValue **tail_out) {
+    FreyaValue result;
+    *fields_out = NULL;
+    *tail_out = NULL;
+    if (count == 0) {
+        return freya_value_array(0);
+    }
+    result = freya_value_array_with_capacity(count, capacity);
+    freya_value_tuple_slab(length, count, tail,
+                           result.array->items, 1,
+                           fields_out, tail_out);
     return result;
 }
 

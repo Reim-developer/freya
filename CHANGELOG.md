@@ -289,6 +289,20 @@ the current forms.
   the copy alone, and a tuple moved out by `pop` or
   `remove` keeps both slabs alive through its own
   release.
+- A clone of a map with tuple keys or tuple values,
+  or of a set of tuples - the copy-on-write write,
+  `clone()`, and the shared conversion alike - lands
+  those tuples on one slab allocation of their own
+  instead of a private field allocation per entry,
+  beside the slab structure values already carried,
+  with range and nested-enumeration fields fusing
+  into the slab tail. Values, evaluation order, and
+  ownership are unchanged: each slab is new storage
+  following the entry descriptors, so growth and
+  compaction move descriptors alone, a key hashes
+  and compares by the same fields, and a value
+  moved out by `remove` or a replacing `insert`
+  keeps its slab alive through its own release.
 - A `map` or `and_then` callback reached through a
   variable, a factory, a parameter, or a container read
   names its payload candidate however many such callers

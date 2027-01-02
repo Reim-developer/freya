@@ -146,7 +146,8 @@
  *   materializes a private payload slot before it
  *   escapes, so no tail slot is ever pooled or moved
  *   under a live enumeration outside the items.
- * - A tuple built by freya_value_tuple_array shares one
+ * - A tuple built by freya_value_tuple_array or
+ *   freya_value_tuple_slab shares one
  *   slab allocation with its sibling tuples: the slab
  *   header slot carries a reference count of the tuples
  *   naming it, and each tuple records in value_aux the
@@ -165,7 +166,13 @@
  *   copy fuses the same fields into its slab tail, so
  *   the last sibling pools the tail with the slab and a
  *   field moved out materializes a private slot before
- *   it escapes.
+ *   it escapes. The descriptors may land in any strided
+ *   slots their owner keeps - array items, or the key,
+ *   element, or value slots of a cloned collection -
+ *   and the slab follows the descriptors, never the
+ *   container allocation, so container growth,
+ *   compaction, and sharing move descriptors alone and
+ *   never repoint a field.
  * - A structure built by freya_value_struct_array shares
  *   one slab allocation with its sibling structures of
  *   the same declaration, exactly as a tuple array
@@ -690,6 +697,29 @@ FreyaValue freya_value_tuple_array(size_t count, size_t length,
                                    size_t tail, size_t capacity,
                                    FreyaValue **fields_out,
                                    FreyaValue **tail_out);
+/* The slab of freya_value_tuple_array without the
+   array: count tuple descriptors of length fields
+   land in the strided slots at descriptors, sharing
+   one slab allocation for every tuple's fields, with
+   tail further slots past the fields for fused range
+   and nested-enumeration field payloads. *fields_out
+   receives the slab field slots, count * length
+   uninitialized values in tuple order, and *tail_out
+   the tail slots, likewise uninitialized, or NULL
+   when tail is zero; the caller fills every field
+   and fuses every tail slot before any descriptor
+   escapes or any allocation can collect. A count of
+   zero allocates nothing and leaves both outputs
+   NULL. The caller keeps count * length below
+   UINT32_MAX, the bound the per-tuple slab distance
+   in value_aux encodes, and owns exactly the count
+   descriptor references the slab header counts. */
+void freya_value_tuple_slab(size_t length, size_t count,
+                            size_t tail,
+                            FreyaValue *descriptors,
+                            size_t descriptor_stride,
+                            FreyaValue **fields_out,
+                            FreyaValue **tail_out);
 /* Array of count structures of one declaration, sharing
    one slab allocation for every structure's fields
    instead of one field allocation per structure, the
