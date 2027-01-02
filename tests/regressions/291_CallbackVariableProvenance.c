@@ -19,14 +19,14 @@
    call. Every map or and_then site now indexes as a
    filling site - targeted when the bytecode names the
    callback, wildcard otherwise - and a parameter
-   search scans a bounded number of wildcard callers,
-   verifying against the callback each site actually
-   names. The guards remain the authority: a payload
-   swapped for a closure no filling named guard-misses
-   with exact results, an absent receiver never calls
-   the callback, a caller past the wildcard bound
-   keeps its exact guard miss, and error and defer
-   inside the callback match the VM exactly. The
+   search verifies each wildcard site against the
+   callback it actually names, through the wildcard
+   hash index. The guards remain the authority: a
+   payload swapped for a closure no filling named
+   guard-misses with exact results, an absent receiver
+   never calls the callback, a caller past the old
+   wildcard bound names its payload, and error and
+   defer inside the callback match the VM exactly. The
    native call count is the teeth: a present hot loop
    enters a native frame for the callback itself, and
    without the wildcard site it enters a second one
@@ -321,10 +321,10 @@ static const char *CALLBACK_ERROR_SOURCE =
     "\tprint(\"unreached\")\n"
     "END FUNCTION main\n";
 
-/* More wildcard callers than one parameter search
-   scans, each mapping through its own variable
-   callback, before the hot caller: the hot payload
-   keeps its exact guard miss and exact results. */
+/* More wildcard callers than the old bounded search
+   scanned, each mapping through its own variable
+   callback, before the hot caller: the hash index
+   names the hot payload and the loop splices. */
 static void expect_wildcard_bound(void) {
     static char source[65536];
     size_t used = 0;
@@ -380,7 +380,8 @@ static void expect_wildcard_bound(void) {
         "END FUNCTION main\n");
     TEST_ASSERT_TRUE(used < sizeof source);
     /* 70 dummy calls at 4 each, plus the hot loop. */
-    expect_matches_vm(source, "2898147\n");
+    expect_hot("wildcard past bound", source, "2898147\n",
+               2000);
 }
 
 void test_regression_291_callback_variable_provenance(void) {
