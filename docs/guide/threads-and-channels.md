@@ -107,24 +107,18 @@ work must move.
 
 ## Channels
 
-Capacity is explicit at construction, with Go semantics.
+Capacity is explicit at construction:
 `NEW Channel OF T(capacity: capacity)` requires the capacity: 0 is a
 rendezvous channel, where `send` completes only when a
 receiver takes the value, and a positive capacity bounds the
-queue, with `send` blocking while it is full (backpressure).
-An unbounded queue is written
-`NEW Channel OF T(capacity: unbounded)`. There is no default
-capacity and no
-magic number for unbounded. A negative capacity is a runtime
-error. `send` returns `FALSE` when the channel is closed,
-including a rendezvous or bounded send still waiting when
-`close` happens. `recv` blocks and returns `Maybe OF T`:
-`None` once the channel is closed and drained. `try_recv`
-never blocks. `close` wakes every waiter; queued messages
-still drain before `recv` reports `None`. `is_closed`
-reports the flag. In asynchronous code, `AWAIT asynchronous::recv(channel)`
-and `AWAIT asynchronous::send(channel, value)` wait without blocking
-the event loop, including on a rendezvous channel.
+queue, with `send` blocking while it is full. An unbounded
+queue is written `NEW Channel OF T(capacity: unbounded)`.
+There is no default capacity. A negative capacity is a
+runtime error. The channel methods are specified in
+[Core methods](../stdlib/core-methods.md#futures-tasks-channels-and-join-handles).
+In asynchronous code, `AWAIT asynchronous::recv OF T(channel)`
+and `AWAIT asynchronous::send OF T(channel, value)` wait without
+blocking the event loop.
 
 A `USING` binding scopes the close, not the workers:
 `USING MUTABLE VALUE jobs: Channel OF integer = NEW Channel OF integer(capacity: 0):` closes the
@@ -211,22 +205,10 @@ true
 timeout
 ```
 
-A receive case on a closed and drained channel leaves the
-wait set: it never delivers `None` and cannot spin. Queued
-messages on a closed channel still deliver `Some`. When
-every case is a closed and drained receive and no send,
-`AFTER`, or `DEFAULT` case remains, select fails with a
-runtime error instead of waiting forever. A send case on a
-closed channel is ready immediately and binds `FALSE`; a
-send still waiting when its channel closes also binds
-`FALSE`. Ready communication cases win over an expired
-`AFTER`, and an expired `AFTER` wins over `DEFAULT`, so
-`AFTER(0)` is a non-blocking timeout that beats `DEFAULT`;
-a `DEFAULT` next to a positive `AFTER` fires first. Inside
-an asynchronous function select suspends the task without blocking
-the event loop; elsewhere it blocks the current thread like
-`recv`. `BREAK` and `CONTINUE` in an arm apply to the
-enclosing loop.
+Inside an asynchronous function select suspends the task
+without blocking the event loop; elsewhere it blocks the
+current thread. The case rules are in
+[Statements](../reference/statements.md#select-statements).
 
 Printing from several threads interleaves at line granularity
 of each `print` call's output as the operating system schedules

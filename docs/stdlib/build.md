@@ -32,8 +32,8 @@ receives a `Builder`; it does not construct one.
 | Method | Meaning |
 | --- | --- |
 | `crate(name, root:)` | Declare a crate root file. |
-| `public_module(path, files:)` | Declare a public module in the tree; the files list names every file of the module. |
-| `export_module(path, files:)` | Declare an exported module in the tree, the module other packages may import; the files list names every file of the module. |
+| `public_module(path, files:)` | Declare a module importable from other crates in the same project; the files list names every file of the module. |
+| `export_module(path, files:)` | Declare a module other packages may import; the files list names every file of the module. |
 | `module(path, files:)` | Declare a private module in the tree; the files list names every file of the module. |
 | `freya_test(name, entry:)` | A test target: `freya test` in the project runs the entry module's test blocks; `freya build` checks the entry, including its test blocks, and produces no artifact. |
 | `graph(targets)` | Assemble the graph from declared targets. |

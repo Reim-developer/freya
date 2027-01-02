@@ -25,9 +25,8 @@ registry; there is no arbitrary memory access and no way to name
 a type the program does not declare. Private class fields appear
 in field metadata with `is_public` false, but their values are never
 read by `get_field` and never serialized by `to_json`: reflection
-does not bypass visibility. Runtime-retention custom
-annotations are part of the metadata (below); source-retention
-and builtin annotations never appear. See
+does not bypass visibility. Which annotations appear in the
+metadata is specified in
 [Annotations](../reference/annotations.md).
 
 ## Types

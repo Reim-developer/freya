@@ -162,12 +162,7 @@ END FUNCTION main
 ### Reserved names
 
 `pure()`, `thread_safe()`, `stable()`, and `experimental()` are
-reserved and diagnosed with `E2001`, never silently accepted:
-`pure` cannot be enforced without effect checking,
-`thread_safe` is meaningless under the isolated-heap,
-deep-copy sharing model, and `stable` and `experimental`
-duplicate semantic versioning plus `deprecated()`. They may be
-implemented later, when they can be enforced.
+reserved names. Using one is diagnosed with `E2001`.
 
 ## Custom annotations
 

@@ -15,7 +15,7 @@ freya lsp
 
 | Feature | Behavior |
 | --- | --- |
-| Diagnostics | The real loader and checker run on every open and change, including test blocks. Warnings (`W2001`, `W2002`) publish at severity 2. A module file needs no `main`. Diagnostics in imported files are reported against those files, not the importer. A file outside every module tree gets one `E1901` diagnostic and no services (see Module trees). |
+| Diagnostics | The real loader and checker run on every open and change, including test blocks. Warnings (`W2002`, `W2003`, `W2004`) publish at severity 2. A module file needs no `main`. Diagnostics in imported files are reported against those files, not the importer. A file outside every module tree gets one `E1901` diagnostic and no services (see Module trees). |
 | Hover | Written signature, doc comment, and inferred-type notes for declarations, locals, builtins, core methods, and imported symbols. Visibility (`PRIVATE`, `PUBLIC`, `EXPORT`), `GENERIC` and `WHERE` bounds, binding modes, `RETURNS` mode, `IMPLEMENT` receiver and trait, lambda `CAPTURE` lists, `SELECT` binding mode and type, and generic `OF` forms such as `Task OF T`, `Channel OF T`, and `JsonValue` variants are preserved. `typing::AnyType` resolves to its standard library declaration. An annotated declaration shows its annotations; builtin and custom annotation names hover with their declaration. |
 | Definition | Across imports (whole-module, declaration, and `AS` alias bindings), `PUBLIC` and `EXPORT` re-exports, methods, fields, enumeration variants, named `END` names, and into standard library modules. Builtin functions, builtin types including `JsonValue`, and core methods have no source declaration, so definition returns null for them instead of inventing a location. |
 | References and highlight | Semantic: occurrences resolve through scope, imports, and containers. Comments, strings, and shadowed bindings are never matches. |
@@ -70,45 +70,10 @@ Emacs with Eglot:
 ```
 
 VS Code uses the extension in `editors/vscode/`: syntax
-highlighting, snippets, and FreyaLSP as its client. The
-extension ships on stable and nightly channels. Stable
-versions use an even minor number (`0.2.0`); nightly
-prereleases use the following odd minor with a monotonic
-build counter as the patch number (`0.3.1`, `0.3.2`),
-because the Marketplace rejects prerelease version
-suffixes. The minor number never rolls over into `1.0.0`:
-after `0.98.x` comes `0.100.0`, and `1.0.0` is an explicit
-stability decision. Extension nightlies are published
-when the extension or the LSP protocol surface changes,
-not on every Freya merge, and each is attached to an
-immutable `vscode-nightly-v OF version` GitHub prerelease.
-Extension `0.2.x` and `0.3.x` require FreyaLSP from
-Freya `0.3.0` or a Freya nightly build dated 2026-12-22
-or later. Install the stable extension from the
-Marketplace, switch to the pre-release version there to
-follow nightly builds, or install a `.vsix` asset from a
-GitHub prerelease or a stable `vscode-v OF version` release.
-Build from source with `npm ci && npm run package:stable`
-or `npm run package:nightly` in that directory.
+highlighting, snippets, and FreyaLSP as its client. Release
+channels, requirements, server discovery, and settings are
+specified in `editors/vscode/README.md`.
 
-The server binary follows the same channels through the
-`freya.channel` setting, also available as the **Freya:
-Select Language Server Channel** command; unset, it
-defaults from the extension build (odd minor nightly,
-even minor stable). An explicit `freya.server.path`
-overrides the channel. Otherwise the active channel path
-(`freya.server.stablePath` or `freya.server.nightlyPath`)
-is used when set, and an empty channel path discovers:
-`freya-lsp` on the `PATH` for stable, the nightly install
-under `$FREYA_HOME/nightly/bin/` or `~/.freya/nightly/bin/`
-and `freya-lsp-nightly` on the `PATH` for nightly, then
-common install locations and a `freya` binary launched as
-`freya lsp`. A configured path that does not exist fails
-the launch naming the setting, and no other binary is
-used instead; clear the setting to return to discovery.
-Point `freya.server.path` at a `freya` binary when only
-that binary is installed, and it is launched as
-`freya lsp`.
 The same command works in Zed through a custom language
 server entry in `settings.json`:
 
@@ -150,8 +115,7 @@ and is bounded in file count and file size.
 ## Module trees
 
 A file receives services only when it belongs to a module
-tree, as in Rust, where a file outside every crate's `mod`
-tree is detached. Inside a project, the tree is declared:
+tree. Inside a project, the tree is declared:
 the target entries in the nearest `build.frey`, everything
 they transitively import, and declared target inputs. A
 project file no entry reaches -- including one declaring
@@ -190,12 +154,13 @@ its last import detaches it again.
   null and rename is rejected as language-fixed.
   `typing::AnyType` and `typing::Convert` are ordinary
   standard library declarations and navigate normally.
-  naming the bindings it captures, with `(shared cell)`
-  after each `MUTABLE VALUE VARIABLE` capture, under the
-  `typeHints` option. Capture-list names are references:
-  hover, definition, references, and rename treat them as
-  uses of the captured binding, and a variable holding an
-  anonymous function hovers with its capture list.
+- An anonymous function inlay hint names the bindings it
+  captures, with `(shared cell)` after each
+  `MUTABLE VALUE VARIABLE` capture, under the `typeHints`
+  option. Capture-list names are references: hover,
+  definition, references, and rename treat them as uses of
+  the captured binding, and a variable holding an anonymous
+  function hovers with its capture list.
 - Type inference covers: literals, known
   calls, constructions, core-method results, channel and
   `SELECT` results, and simple operators. When it is

@@ -191,35 +191,15 @@ END FUNCTION main
 Scheduling is cooperative and single-threaded: a task runs until it
 awaits something incomplete, completes, or fails. `AWAIT` on an
 already-completed future does not suspend, and neither does a
-channel send or receive that can proceed at once in queue order. `asynchronous::yield_now()`
-completes on the next turn, which requeues the caller behind other
-runnable tasks. Timers (`asynchronous::sleep(ms)`), channel receives and sends
-(`asynchronous::recv OF T(channel)`, completing with `Maybe OF T`;
-`asynchronous::send OF T(channel, value)`, completing with `boolean` - `FALSE` when
-the channel closed before the send landed), and file reads and writes
-(`fs::read_asynchronous(path)`, completing with `Result OF string AND string`;
-`fs::write_asynchronous(path, text)`, completing with `Result OF integer
-AND string`, the byte count), and HTTP/HTTPS fetches
-(`https::get_asynchronous(url)`, `https::get_ca_asynchronous(url, ca_pem)`, and
-`https::request_asynchronous(...)` with its explicit redirect and proxy policy,
-completing with `Result OF string AND string`; see [HTTP and
-HTTPS](../stdlib/https.md)), and TCP socket operations
-(`tcp::TcpStream::connect_asynchronous(host, port)`, `stream.read_asynchronous(max)`,
-`stream.write_asynchronous(text)`, the `*_bytes_asynchronous` forms, and
-`listener.accept_asynchronous()`, completing with the same `Result` values as
-the synchronous forms; see [std/tcp](../stdlib/tcp.md)), and child
-processes (`process::Command::output_asynchronous`, `status_asynchronous`,
-`spawn_asynchronous`, and `spawn_piped_asynchronous`, and the `Child`
-`wait_asynchronous`, `write_stdin_asynchronous`, `read_stdout_asynchronous`, and
-`read_stderr_asynchronous` forms, completing with the same `Result`
-values as the synchronous forms; see
-[std/process](../stdlib/process.md)) are the readiness
-sources. The loop parks
-in the libuv reactor until a timer fires, a channel wakes it, a socket
-is ready, or queued work completes. File and TCP name-resolution work
-runs on the libuv threadpool, and HTTPS transfers run on libcurl's
-multi handle driven by socket readiness in the reactor, so the loop
-never blocks on either. Waiting costs no polling.
+channel send or receive that can proceed at once in queue order.
+`asynchronous::yield_now()` completes on the next turn, which
+requeues the caller behind other runnable tasks. Timers and
+channel waits are in [std/asynchronous](../stdlib/asynchronous.md);
+asynchronous file, HTTP, TCP, and child-process forms are
+specified with their modules in the standard library
+reference, each completing with the same `Result` values as
+its synchronous form. The loop parks until a timer fires, a
+channel wakes it, a socket is ready, or queued work completes.
 An asynchronous anonymous function uses
 the same capture rules as any other: `ASYNCHRONOUS ANONYMOUS FUNCTION CAPTURE IMMUTABLE VALUE total (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE Future OF integer THEN x + total`, or the block form
 ending with `END`. The expression body may `AWAIT`; its value is the
@@ -235,35 +215,24 @@ same statement blocks the current thread. See
 
 ## The threadpool
 
-Asynchronous file operations and TCP name resolution queue on the libuv
-threadpool instead of spawning a thread per operation. Asynchronous HTTPS
-does not use the pool: transfers run on libcurl's multi handle in the
-reactor, so a saturated pool cannot delay a fetch and concurrent
-transfers are bounded by sockets, not by the pool size. The pool is
-process-global: every event loop in the process shares it, so
-at most pool-size operations run at once and the rest queue in
-order. Its size is libuv's `UV_THREADPOOL_SIZE` environment
-variable, default 4, read once when the pool first initializes
-(at the first asynchronous file operation or TCP name resolution). Set it in the
-environment that starts the process:
+Asynchronous file operations and TCP name resolution queue on a
+process-global threadpool shared by every event loop in the
+process: at most pool-size operations run at once and the rest
+queue in order. Asynchronous HTTPS does not use the pool. The
+pool size is the `UV_THREADPOOL_SIZE` environment variable,
+default 4, read once when the pool first initializes. Set it in
+the environment that starts the process:
 
 ```sh
 UV_THREADPOOL_SIZE=16 freya run main.frey
 ```
 
-A set value must be decimal digits forming 1 to 1024, the
-libuv maximum. Any other value - empty, zero, negative,
-signed, spaced, non-numeric, trailing junk, or above 1024 -
-fails the operation with a `Failure` naming the variable,
-before the pool initializes; correcting the variable lets a
-later operation initialize it. Freya validates the value
-instead of passing it to libuv's own parsing, where 0 and
-non-numeric text would silently become a pool of 1 and a
-negative value would wrap to 1024. Changing the variable
-after the pool has initialized has no effect, and a pool an
-embedder initialized before Freya's first asynchronous
-operation keeps its size: the size is fixed for the life of
-the process.
+A set value must be decimal digits forming 1 to 1024. Any
+other value fails the operation with a `Failure` naming the
+variable, before the pool initializes; correcting the variable
+lets a later operation initialize it. Changing the variable
+after the pool has initialized has no effect: the size is
+fixed for the life of the process.
 
 Methods can be asynchronous in implement blocks, class bodies (including
 `STATIC ASYNCHRONOUS FUNCTION`), and trait declarations:
@@ -339,14 +308,8 @@ true
 false
 ```
 
-A detached task still pending when the outermost
-`block_on_task` returns is dropped as cancellation: its
-deferred cleanups run, their failure or `exit` is suppressed
-under the `block_on_task` result, and no background executor
-keeps it alive for a later `block_on_task`. Awaiting it
-afterwards fails with `task cancelled`. A pending owned task
-at that boundary is a runtime error instead, as
-[Task ownership](#task-ownership) states.
+The boundary rules for detached and pending owned tasks are
+stated in [Task ownership](#task-ownership).
 
 A wait cycle with no readiness source - a task awaiting itself,
 directly or through others - is an `asynchronous deadlock` runtime

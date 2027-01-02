@@ -177,29 +177,10 @@ arguments work and select by the member's parameter names.
 Used as a value, the set name needs an expected `Function`
 type to select one member; without one it is ambiguous.
 
-Members may be generic. A call without type arguments
+Members may be generic; a call without type arguments
 selects only non-generic members, and a call with type
-arguments only generic members of that arity, matched by
-their substituted parameter types: with a plain
-`render(value: integer)` member and a generic
-`render(value: T)` member, `render(1)` selects the plain
-member and `render OF integer(1)` the generic one. The same
-selection applies to a member used as a value, as in
-`render OF string`. Method sets on a generic receiver match
-the concrete receiver and take combined implement-first type
-arguments.
-
-Every member declares the marker, one visibility, and one
-module: a lone member, a plain function or method sharing the
-name, and a set extended from another module are errors. Two
-members with the same parameter types are an error even when
-their parameter names or return types differ, because the
-return type is not part of the signature. Methods overload
-within their receiver type, static methods form their own
-set, and `SELF` is not part of a method signature. Default
-and variadic parameters, constructors, trait methods, and
-`UNSAFE FOREIGN` functions cannot be overloaded.
-The full rules are in
+arguments only generic members of that arity. The full
+rules are in
 [Declarations](../reference/declarations.md#overloading).
 
 ## Function values and anonymous functions
@@ -242,18 +223,10 @@ END FUNCTION main
 42
 ```
 
-The parameter list may be empty or hold several types, and the
-return type may be `void`: `Function() RETURNS IMMUTABLE VALUE integer`,
-`Function(IMMUTABLE VALUE integer, IMMUTABLE VALUE string) RETURNS IMMUTABLE VALUE boolean`, and `Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE void` are
-all function types. A function type may also return a function
-type, as in `Function() RETURNS IMMUTABLE VALUE Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer`, and may appear
-wherever a type may: a parameter, a return type, a structure field,
-a generic argument such as `Channel OF Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer`, or
-behind a type alias. Parenthesize it before an array suffix:
-`ARRAY OF (Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer)` is an array of functions, while
-`Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE ARRAY OF integer` returns an array. Naming a repeated
-function type with an alias keeps signatures short; the alias
-and the spelled-out type are the same type:
+Naming a repeated function type with an alias keeps
+signatures short; the alias and the spelled-out type are the
+same type. The type rules are in
+[Types](../reference/types.md#function-types):
 
 ```freya run
 PRIVATE TYPE IntegerFunction = Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer
@@ -282,17 +255,12 @@ END FUNCTION main
 ```
 
 A function used as a value takes every argument explicitly:
-defaults are not applied through a function value, and a variadic
-function value takes the collected array. A reference parameter
-or return is no exception: the function type spells the mode,
-as in `Function(IMMUTABLE REFERENCE Counter) RETURNS IMMUTABLE REFERENCE Counter`,
-and a call through the value passes and returns the caller's
-place exactly as a direct call does. Anonymous function
-parameters therefore have no defaults and are never variadic,
-and an anonymous function cannot declare type parameters: its
-type `Function(IMMUTABLE VALUE T) RETURNS IMMUTABLE VALUE U` is always concrete. For a generic function
-value, declare a named generic function and use it with
-explicit type arguments, as in `identity OF integer`.
+defaults are not applied through a function value, and a
+variadic function value takes the collected array. Anonymous
+function parameters have no defaults, are never variadic, and
+declare no type parameters. For a generic function value,
+declare a named generic function and use it with explicit
+type arguments, as in `identity OF integer`.
 
 The `ASYNCHRONOUS` and `GENERATOR` prefixes work the same way:
 `ASYNCHRONOUS ANONYMOUS FUNCTION (IMMUTABLE VALUE x: integer) RETURNS IMMUTABLE VALUE Future OF integer THEN x + 1`
@@ -389,17 +357,11 @@ END FUNCTION main
 ```
 
 Nested anonymous functions declare their captures at every
-level: an inner function capturing `total` requires the outer
-function to capture `total` as well, because the value passes
-through the outer environment. Inside a method, `SELF` is an
-ordinary binding and is captured explicitly with
-`CAPTURE` with the receiver mode, for example
-`CAPTURE IMMUTABLE VALUE SELF`; there is no implicit receiver capture.
-
-Every captured binding is named with the exact mode of its
-outer binding. There is no implicit or automatic capture:
-the list is the complete environment of the anonymous
-function.
+level, and `SELF` inside a method is captured explicitly with
+its receiver mode. Every captured binding is named with the
+exact mode of its outer binding; the list is the complete
+environment of the anonymous function. The rules are in
+[Declarations](../reference/declarations.md#capture-rules).
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -440,11 +402,8 @@ END FUNCTION main
 captures 'total' without declaring it in the capture list
 ```
 
-Closures escape freely: they can be stored in arrays, structure
-fields, and enumeration payloads, passed, and returned. Their environments
-are heap values under the same reference counting and cycle
-collection as arrays, so a closure capturing an array that contains
-the closure forms a collectable cycle.
+Closures can be stored in arrays, structure fields, and
+enumeration payloads, passed, and returned.
 
 ---
 

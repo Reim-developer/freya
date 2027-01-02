@@ -338,7 +338,7 @@ END FUNCTION main
 ## Match statements
 
 A match statement takes `CASE` arms in two forms: an inline arm,
-`CASE IMMUTABLE VALUE pattern THEN expression`, holding one expression, and a block
+`CASE pattern THEN expression`, holding one expression, and a block
 arm, `CASE pattern:` with a block ending in `END`. It is
 exhaustive, with the same pattern rules as the match expression.
 A match statement returns on every path only when every arm

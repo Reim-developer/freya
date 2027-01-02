@@ -1,10 +1,7 @@
 # Standard library overview
 
 The `std` namespace needs no import and holds exactly the
-language builtins: `args`, `env`, `exit`,
-`channel`, and `thread_spawn`. Scheduling and driving tasks
-are explicit imports: `spawn_task`, `block_on_task`, `detach_task`,
-`detach_group`, and `TaskGroup` from `std::asynchronous`. The list is closed and specified in
+language builtins; the closed list is specified in
 [Language builtins in std](builtins.md). Core methods on
 builtin types and iterator adapters are specified in
 [Core methods](core-methods.md).
@@ -95,9 +92,9 @@ through the tree declared in `build.frey`; see
 | [std/process](process.md) | Child processes: captured, inherited, and interactive pipes |
 | [std/crypto](crypto.md) | SHA-256, HMAC-SHA-256, cryptographic random bytes |
 | [std/tcp](tcp.md) | TCP streams and listeners as distinct types |
-| [std/typing](typing.md) | `typing::AnyType`, the explicitly unconstrained bound |
+| [std/typing](typing.md) | `typing::AnyType` bound and `typing::Convert` trait |
 | [std/tls](tls.md) | TLS server streams and listeners over mbedTLS, explicit certificate and key |
-| [std/testing](testing.md) | Legacy harness helpers; new tests use native test blocks |
+| [std/testing](testing.md) | Labeled assertions and a counting test harness |
 | [std/build](build.md) | The declarative build graph a `build.frey` file returns |
 | [std/deps](deps.md) | The declarative package manifest a `deps.frey` file returns |
 

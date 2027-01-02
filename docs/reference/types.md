@@ -61,18 +61,12 @@ base-type  = "void" | "integer" | "float" | "i32" | "u32" | "u64"
 type-args  = "OF" type { ( "AND" | "TO" ) type } ;
 ```
 
-`SHARED DYNAMIC Trait` is a trait object type, optionally module-qualified and with
-trait type arguments, as in `SHARED DYNAMIC Show`, `SHARED DYNAMIC show::Show`, and `SHARED DYNAMIC
-Iterator OF integer`; see [Traits](traits.md#trait-objects-dynamic-trait).
-`Function(IMMUTABLE VALUE A) RETURNS IMMUTABLE VALUE B` is a type only, and `Function` is reserved in type
-position: a bare `Function`, a generic `Function OF T`, and a user type
-named `Function` are errors. The value form is `ANONYMOUS FUNCTION
-CAPTURE IMMUTABLE VALUE name (IMMUTABLE VALUE x: A) RETURNS IMMUTABLE VALUE B THEN ...`. An array of functions needs
-parentheses, `ARRAY OF (Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer)`, because
-`Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE ARRAY OF integer` is a function returning an array. A
-tuple type `(A, B)` has at least one element; a one-element tuple is
-`(A,)`. There is no zero-element tuple: `void` is that type. `void` is a
-real type, valid only as a function return type.
+`SHARED DYNAMIC Trait` is a trait object type; see
+[Traits](traits.md#trait-objects-dynamic-trait). Function
+types are specified in [Function types](#function-types). A
+tuple type `(A, B)` has at least one element; a one-element
+tuple is `(A,)`. There is no zero-element tuple: `void` is
+that type, valid only as a function return type.
 
 ## Type aliases
 
@@ -107,9 +101,8 @@ function and an `ANONYMOUS FUNCTION` value both have
 function types, and a value of one function type is
 assignable only to the same parameter and return types; there
 is no subtyping between function types. Function values have no
-equality and cannot be `Map` keys or `Set` elements. Capture
-rules for the value forms are stated in
-[Declarations](declarations.md#implement-blocks-and-methods).
+equality and cannot be `Map` keys or `Set` elements. Capture rules for the value forms are stated in
+[Declarations](declarations.md#capture-rules).
 
 The parameter and return modes are part of the function type:
 `Function(IMMUTABLE REFERENCE Counter) RETURNS IMMUTABLE REFERENCE Counter`
@@ -335,22 +328,11 @@ UTF-8 there is a runtime error naming the source.
   `second`.
 - `Future OF T` is a suspended asynchronous computation producing a `T`;
   `Task OF T` is a future scheduled on the event loop by
-  `spawn_task` from `std::asynchronous`. A task is an owned
-  value consumed exactly once, by `AWAIT`, `detach_task`,
-  transfer, or a `TaskGroup` join; `is_done` and `cancel`
-  borrow it. Storing a task in a container or field transfers
-  the obligation to that place, which must be consumed from
-  there. A `TaskGroup` is owned the same way and is
-  consumed by `AWAIT group.join()` or `detach_group`, and
-  spawning into a joined, detached, or transferred group is
-  a compile error.
-  See [Asynchronous and await](../guide/asynchronous.md).
+  `spawn_task` from `std::asynchronous`, owned and consumed
+  exactly once. See
+  [Asynchronous and await](../guide/asynchronous.md#task-ownership).
 - `Channel OF T` is a handle to a synchronized message queue,
   shared by every copy of the handle, including across threads.
-  Construction states the capacity explicitly:
-  `NEW Channel OF T(capacity: 0)` is a rendezvous channel,
-  `NEW Channel OF T(capacity: capacity)` bounds the queue, and
-  `NEW Channel OF T(capacity: unbounded)` never blocks a sender for space.
   `JoinHandle OF T` owns one spawned thread's result. See
   [Threads and channels](../guide/threads-and-channels.md).
 - `pointer` is an opaque C pointer for the FFI boundary. It supports

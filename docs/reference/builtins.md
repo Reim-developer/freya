@@ -32,28 +32,9 @@ true
 
 ## Conversions
 
-Conversion is the `AS` form, not a call: `x AS integer`,
-`x AS i32`, `x AS u32`, `x AS u64`, `x AS float`, and
-`x AS f32` accept any numeric `x`. Integer targets are
-range-checked at runtime; float to integer truncates toward
-zero. `c AS integer` is the codepoint of a `character`, and
-`n AS character` builds a character from an `integer`, a
-runtime error when `n` is not a Unicode scalar value. A
-conversion between unrelated types is declared with
-`IMPLEMENT typing::Convert OF Target FOR Source` and its
-`convert` method; `x AS Target` then runs that method. The
-implement may be generic (`GENERIC IMPLEMENT
-typing::Convert OF T FOR Box OF T` converts `Box OF integer`
-to `integer`), a parameter bounded by
-`typing::Convert OF Target` converts to `Target`, and a
-`SHARED DYNAMIC typing::Convert OF Target` value converts through
-its vtable. One source type may implement Convert for several
-targets; the written target selects the implement. A
-same-type `AS` is an error: bind the value directly. The
-trait-object conversion is also the `AS` form,
-`value AS SHARED DYNAMIC Trait`; no context converts to a
-trait object implicitly. See
-[Types](types.md#numeric-types).
+Conversion is the `AS` form, not a call. The numeric,
+character, `typing::Convert`, and trait-object rules are
+specified in [Types](types.md#numeric-types).
 
 ## Math
 

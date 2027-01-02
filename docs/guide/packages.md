@@ -3,14 +3,12 @@
 A package is a directory with a `deps.frey` manifest and
 a `build.frey` declaring its targets; both are standard
 requirements, and `freya pkg add`/`install` refuse a
-directory missing either one. The manifest is Freya
-code, analyzed in the same sandbox as `build.frey`: it
-imports only `std::deps`, and analysis runs with no file,
-environment, process, or network capability, so the
-manifest is a pure function of the `deps.frey` text.
-Every dependency names its source kind explicitly --
-`path`, `git`, or `registry` -- and declares only the
-fields that kind needs:
+directory missing either one. The manifest imports only
+`std::deps` and is analyzed in a sandbox with no file,
+environment, process, or network capability; see
+[std/deps](../stdlib/deps.md). Every dependency names its
+source kind explicitly -- `path`, `git`, or `registry` --
+and declares only the fields that kind needs:
 
 ```freya check
 FROM std IMPORT deps
@@ -73,12 +71,8 @@ and several projects share one installed copy. No
 `vendor/` directory is created in a project, and nothing
 resolves by searching one.
 
-`freya new <name>` creates the standard project in
-`./<name>/`; bare `freya new` creates it in the current
-directory as package `app`: the `deps.frey` manifest, a
-`build.frey` declaring one test target named
-`<package>-tests`, `src/main.frey`, and
-`tests/<package>_test.frey`.
+`freya new` creates the standard project shape; see
+[Command line reference](../cli.md#freya-new).
 `freya pkg add <name> [--path <dir> | --git <url> (--tag <tag> | --rev <rev> | --branch <branch>) [--subdir <dir>] | <constraint>]`
 records the dependency in `deps.frey` and installs it.
 The add is atomic: when the install fails -- a tag, rev,
@@ -170,25 +164,9 @@ FROM greeter IMPORT greeter AS g
 FROM greeter IMPORT util
 ```
 
-Resolution is explicit only. A crate the local module
-tree in `build.frey` does not declare resolves as a
-dependency only when the importing package's `deps.frey`
-declares it; the consumer project's `freya.lock` then
-names the exact version, and its sources are the
-in-place directory of a consumer `path` dependency or
-the store entry `FreyaPackages/<name>@<version>/`. The
-store is never scanned by name: an undeclared import is
-an unknown-crate error even when the store already holds
-the package, and a declared dependency with no lock
-entry or no store entry is an error naming
-`freya pkg install` as the fix. A package with its own
-`build.frey` resolves its modules through its declared
-tree, private modules included; a package without one
-is the single module `mod.frey` at its root and declares
-no submodules. Transitive dependencies resolve the same
-way through the declaring package's `deps.frey` and the
-consumer lockfile, which pins one version of each
-package for the whole program. See
+Resolution is explicit only, through the declared module
+tree or a declared dependency pinned in `freya.lock`; the
+store is never scanned by name. See
 [Modules](../reference/modules.md#crates-and-the-module-tree).
 
 Version constraints are exact (`"1.2.0"`), caret (`"^1.2.0"`,

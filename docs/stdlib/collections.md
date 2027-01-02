@@ -37,8 +37,7 @@ type argument explicitly, as in `deque.push_back OF integer(value)`:
 `peek_front() RETURNS IMMUTABLE VALUE Maybe OF T`, `peek_back() RETURNS IMMUTABLE VALUE Maybe OF T`,
 `to_array() RETURNS IMMUTABLE VALUE ARRAY OF T`, `clear()`, `size() RETURNS IMMUTABLE VALUE integer`, and
 `is_empty() RETURNS IMMUTABLE VALUE boolean`. `push_back`, `pop_front`, and `pop_back`
-are amortized O(1); `push_front` is O(n). The backing array
-compacts when the dead prefix grows past half of it.
+are amortized O(1); `push_front` is O(n).
 
 ## Grouping
 

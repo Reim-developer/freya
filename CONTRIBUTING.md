@@ -178,11 +178,12 @@ Signed-off-by: Your Name <you@example.com>
 - Every Freya code block in `README.md`, `CONTRIBUTING.md`, and
   `docs/` declares how it is checked in its fence info string
   (`freya run`, `freya check`, `freya compile-error`,
-  `freya runtime-error`, or `freya test`), and
+  `freya runtime-error`, `freya test`, `freya fragment`, or
+  `freya file`), and
   `bazel test //:docs_examples` verifies each one. A `freya run` block is followed below the code by a
   Results block giving its exact stdout, and an error block by
-  an Error block giving the diagnostic substring. Syntax
-  fragments use a `text` fence and shell commands a `sh` fence.
+  an Error block giving the diagnostic substring. Shell
+  commands use a `sh` fence.
 - The documentation builds as a book with `mdbook build`, after
   `npm ci --prefix editors/shiki` installs the Shiki
   preprocessor that highlights Freya code blocks (Node.js 22 or

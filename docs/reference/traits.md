@@ -430,13 +430,7 @@ iterator takes its type arguments
 from the receiver pattern; `next` must not declare its own type
 parameters.
 
-Adapters are methods on arrays, strings, ranges, maps, sets,
-`Iterator OF T`, and user iterators. A container form with an
-exact-form `Iterator` implement adapts through that implement;
-without one, map adapters iterate `(K, V)` entry tuples and set
-adapters iterate elements, both over a snapshot taken when the
-adapter is created. The transforming
-adapters are lazy. Their signatures are in
+Adapter signatures and laziness are specified in
 [Core methods](../stdlib/core-methods.md#iterator-adapters).
 
 ---

@@ -46,15 +46,10 @@ The core methods are `is_some`, `is_none`, `is_success`, `is_failure`,
 
 ## Propagation with otherwise
 
-`expr OTHERWISE ERROR` takes the `Success` value of a `Result`. On
-`Failure(error)` the enclosing function returns immediately with
-that `Failure`; the error is carried through unchanged, with no
-implicit conversion. The enclosing function must return
-`Result OF _ AND E` with the same error type `E`, or the program does
-not compile and the diagnostic names both error types. The
-`Maybe` form is `expr OTHERWISE ABSENT`: it takes the `Some`
-value, or returns `None` from an enclosing `Maybe`-returning
-function.
+`expr OTHERWISE ERROR` takes the `Success` value of a `Result`;
+on `Failure(error)` the enclosing function returns that
+`Failure` unchanged. The `Maybe` form is
+`expr OTHERWISE ABSENT`.
 
 ```freya run
 PRIVATE FUNCTION parse_positive(IMMUTABLE VALUE text: string) RETURNS IMMUTABLE VALUE Result OF integer AND
@@ -83,27 +78,14 @@ END FUNCTION main
 true
 ```
 
-An `OTHERWISE` expression has the lowest expression precedence: it
-ends a whole initializer, `BIND` statement, return, condition, or
-statement, and using one inside a larger expression requires an
-intermediate variable. As a statement, `handle() OTHERWISE ERROR`
-discards the `Success` value explicitly. A `Result` value may not
-be discarded silently: an expression statement or an unused
-binding holding a `Result` is a compile error, so deferring one
-means binding it and matching it later. In a `void`-returning
-function, including `main`, `OTHERWISE ERROR` is an explicit panic
-boundary: a `Failure(error)` becomes a runtime error carrying the
-error value at that point, and `OTHERWISE ABSENT` on `None` is a
-runtime error naming the absent value. `Success()` constructs the
-void success of a `Result OF void AND E`, and `Error` remains a free
-type name for user-defined error types.
+A `Result` value may not be discarded silently. The precedence,
+must-use, and panic-boundary rules are in
+[Expressions](../reference/expressions.md#propagation).
 
 ## Assertions
 
-Assertions are builtins, usable in any code. `assert_eq` and
-`assert_ne` compare structurally, wider than `EQUAL`: arrays, tuples,
-enumerations, structures, maps, and sets built from scalars all compare, and
-a failure reports both values.
+Assertions are builtins, usable in any code; see
+[Builtins](../reference/builtins.md#assertions).
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -169,19 +151,12 @@ freya test --filter clamp   # substring of path::name
 freya test --list           # list selected tests, run nothing
 ```
 
-Test blocks are ignored entirely by `freya run`, `check`, and
-`disasm`: they are not type-checked there, so a broken test never
-breaks the program. Under `freya test` the whole program plus the
-entry file's test blocks are checked before anything runs. A
-skipped test is still type-checked, so it cannot rot silently.
-Setup and teardown blocks, discovery rules, output capture, and
-exit status are specified in
-[Native testing](../advanced/testing.md).
+Discovery, setup and teardown, output capture, and exit status
+are specified in [Native testing](../advanced/testing.md).
 
 ## Runtime errors
 
-Checked arithmetic, bounds checks, and the call-depth limit make
-runtime errors explicit and located instead of crashes:
+Runtime errors carry a source location and exit with status 1:
 
 ```freya runtime-error
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:

@@ -158,22 +158,14 @@ setup failure), and 2 on a bad argument. The summary
 line is
 `hippo: <passed>/<checks> checks passed, <failed> failed, <tests> tests selected`.
 
-## Layout
+## Modules
 
-The root `mod.frey` is declarations and re-exports
-only. The implementation lives in named module files
-declared in `build.frey`: `hippo::assert`
-(`src/assert.frey`), `hippo::suite` (`src/suite.frey`
-and `src/runner.frey` form the one module),
-`hippo::process` (`src/process.frey`), and
-`hippo::fixture` (`src/fixture.frey`). Import the crate
-for the whole surface, or one module directly, for
-example `FROM hippo IMPORT assert`.
-The runnable example is
-[`libs/hippo/examples/suite`](../../libs/hippo/examples/suite),
-and Hippo's own tests are
-`libs/hippo/tests/hippo_test.frey`, run with
-`freya test`.
+Import the crate for the whole surface, or one module
+directly, for example `FROM hippo IMPORT assert`. The
+modules are `hippo::assert`, `hippo::suite`,
+`hippo::process`, and `hippo::fixture`. The runnable
+example is
+[`libs/hippo/examples/suite`](../../libs/hippo/examples/suite).
 
 ---
 

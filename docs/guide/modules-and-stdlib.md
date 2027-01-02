@@ -70,40 +70,20 @@ END FUNCTION main
 42
 ```
 
-`FROM math IMPORT add AS sum` binds one imported
-declaration under a local name, without binding the
-module. A visibility before `FROM` re-exports a
-declaration item, so `PUBLIC FROM math IMPORT add` lets
-importers reach it through this module; re-exporting a
-private declaration is an error, because visibility never
-widens, and a whole-module item carries no visibility. An
-import names a parent and the names it binds, never a
-file: `FROM math IMPORT math` binds a crate root whole,
-`FROM core::net IMPORT http` binds a submodule, and
-`FROM std IMPORT strings` binds a module of the builtin
-`std` crate. A bound name that collides with a declaration
-or another bound name is renamed with `AS`. Resolution is explicit
-only, through the module tree declared in `build.frey`, a
-dependency declared in `deps.frey` and pinned in
-`freya.lock` (installed in the FreyaPackages store, or in
-place for a consumer path dependency), or the builtin
-`std` crate: nothing resolves beside the importing file
-or by directory guessing, and `mod.frey` is a module only
-as an explicitly declared crate root file or the root of
-a dependency package with no `build.frey`. The loader merges a declared module file with its
-typed companion. Import cycles are an error
-naming the cycle. Each module is loaded and checked once, however
-many modules import it. The exact rules are in
+A visibility before `FROM` re-exports a declaration item, so
+`PUBLIC FROM math IMPORT add` lets importers reach it through
+this module. Resolution is explicit only, through the declared
+module tree, a declared dependency, or the builtin `std`
+crate. The exact rules are in
 [Modules](../reference/modules.md).
 
 ## Language builtins in std
 
 The `std` namespace needs no import and holds exactly the
-language builtins: `args`, `env`, `exit`,
-`channel`, and `thread_spawn`. Scheduling and driving tasks
-are explicit imports: `spawn_task`, `block_on_task`, `detach_task`,
-`detach_group`, and `TaskGroup` from `std::asynchronous`. Everything else is a module, so a
-program's native surface is visible in its imports.
+language builtins; everything else is a module, so a
+program's native surface is visible in its imports. The
+closed list is in
+[Language builtins in std](../stdlib/builtins.md).
 
 ```freya run
 FROM std IMPORT random
@@ -134,17 +114,10 @@ unset
 ```
 
 Arguments after the script path are available as `args()`.
-Random is seeded and reproducible: an unseeded program draws the
-same sequence on every run. It is not cryptographic. The closed
-builtin list is specified in
-[Language builtins in std](../stdlib/builtins.md).
 
 ## Standard library modules
 
-Modules ship as source in the `std/` directory, imported
-from the builtin `std` crate. Algorithms and high-level API are written in
-Freya; native hot paths sit behind each module's typed
-surface:
+Modules are imported from the builtin `std` crate:
 
 ```freya run
 FROM std IMPORT collections
@@ -213,10 +186,8 @@ END FUNCTION main
 freya
 ```
 
-Numbers are `float`, nesting is capped at 128 in both directions,
-and a non-finite number is an explicit error, never a fabricated
-`null`. See [std::json](../stdlib/json.md).
+See [std/json](../stdlib/json.md) for the semantics.
 
 ---
 
-Previous: [Errors and testing](errors-and-testing.md) | Next: [Lexical structure](../reference/lexical.md)
+Previous: [Errors and testing](errors-and-testing.md) | Next: [Packages](packages.md)

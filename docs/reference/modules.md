@@ -103,20 +103,11 @@ END FUNCTION main
   both files is an error). An unknown crate, a module no
   declaration names, and a declared file that does not exist
   are errors naming the declaration involved.
-- Every declaration states exactly one visibility tier
-  explicitly. `PRIVATE` is visible only in its module.
-  `PUBLIC` is visible across the project, the defining
-  package. `EXPORT` is the stable API outside the package:
-  only `EXPORT` declarations are reachable from another
-  package, and the standard library surface is `EXPORT`.
-  The tiers nest for access: `EXPORT` includes `PUBLIC`
-  includes `PRIVATE`, and stacking tiers is an error. A
-  class declaration exports the class type at its tier;
-  its members keep their own explicit tier (see
-  [Classes](classes.md#visibility)). Implement blocks are not
-  exported as declarations; methods travel with the receiver
-  type, so an `EXPORT STRUCTURE` iterator can be used by
-  importing modules outside the package.
+- Visibility tiers are specified in
+  [Declarations](declarations.md#visibility). Implement blocks
+  are not exported as declarations; methods travel with the
+  receiver type, so an `EXPORT STRUCTURE` iterator can be used
+  by importing modules outside the package.
 - Imported declarations are reached through the bound name:
   the module name (`build::Builder`), its alias
   (`b::Builder`), or the single declaration an import item

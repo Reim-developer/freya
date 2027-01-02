@@ -278,46 +278,28 @@ The rules are explicit:
 
 Heap values are reference-counted and released deterministically
 when their last reference goes away: at scope exit, on
-reassignment, and when a containing array or structure is released. A
-long-running program that drops its references runs in bounded
-memory. Releasing a deeply nested value does not recurse with its
-depth: a chain built iteratively in a loop, however deep, is torn
-down on an explicit worklist, with children released in reverse
+reassignment, and when a containing array or structure is
+released. Releasing, copying, comparing, hashing, and
+deep-copying a deeply nested value do not recurse with its
+depth and have no depth limit. Children are released in reverse
 construction order, so deferred cleanups of suspended generators
-held in a container run newest first, exactly as locals release at
-a scope exit. Cycle collection walks nested contents the same
-way. Copying a deeply nested structure, tuple, or enumeration,
-comparing two deeply nested values for equality (including
-`assert_eq` and `assert_ne`, whose comparison is not
-depth-capped; only their failure display is truncated), and
-deep-copying a value across a thread boundary - channel send and
-receive, thread entry captures, and join results, including
-disposing of a queued message nobody receives - and hashing a
-deeply nested map key or set element likewise run on
-explicit worklists with no depth limit. Hash values are
-unchanged: tuple fields hash left to right, and a key hashes
-exactly as it did at shallow depth. Sharing, identity, and
-cycles inside a compared or copied graph are preserved exactly
-as at shallow depth. The worklists are runtime scratch bounded
-by the nesting depth being walked; they are not charged to an
-embedding memory cap, so a walk already in progress always
-completes, and they grow only through the ordinary fatal
-out-of-memory path. The copies themselves allocate through the
-ordinary heap paths and are charged as usual.
+held in a container run newest first, exactly as locals release
+at a scope exit. Structural assertion comparison is not
+depth-capped; only its failure display is truncated. Sharing,
+identity, and cycles inside a compared or copied graph are
+preserved. Allocation failure is fatal: it prints
+`freya: out of memory` and exits with status 1, never a partial
+result.
 
-Reference cycles are collected automatically. A cycle is
-constructible, for example a `STRUCTURE Node` with an `items: SHARED ARRAY OF Node`
-field stored into its own array; when the last external reference
-to such a cycle goes away, the cycle collector reclaims it without
-user action. A cycle that is still reachable is never collected,
-including cycles reachable from mid-expression temporaries, native
-JIT frames, closure environments, and suspended generator locals.
-Collection runs under allocation pressure (when 256 possible cycle
-roots are pending, or after 4096 heap allocations with roots
-pending) and once at program exit. Acyclic values are still
-released deterministically at their last reference, without waiting
-for collection. There are no weak references; none are needed for
-correctness.
+Reference cycles are collected automatically. When the last
+external reference to a cycle goes away, the cycle collector
+reclaims it without user action. A cycle that is still reachable
+is never collected, including cycles reachable from
+mid-expression temporaries, closure environments, and suspended
+generator locals. Acyclic values are released deterministically
+at their last reference, without waiting for collection. The
+exact collection point inside a run is not part of the language
+contract. There are no weak references.
 
 ```freya run
 PRIVATE STRUCTURE Node:
@@ -347,27 +329,15 @@ END FUNCTION main
 499500
 ```
 
-Reference counting and cycle collection are per-thread and
-non-atomic. Each OS thread owns an isolated heap; values cross
-threads only as deep copies, so no count is ever shared. The
-exceptions are channels, whose synchronized queue is shared by
-design, `pointer` values, which cross as raw addresses inside
-the unsafe boundary, and string literals, which live in the
-compiled program's constant pool shared by every thread: at
-the first `thread_spawn` the literals become immortal, their
-counts are never touched again, and they live until process
-exit, bounded by the program's literal bytes. A program that
-never spawns a thread frees its literals with the compiled
-program as usual. Generators and futures suspend and resume
-cooperatively on their owning thread and share this model:
-a suspended future's locals are part of the heap graph, cycles
-through waiters are collected, and dropping a suspended
-generator or future runs its deferred cleanups and releases its
-locals deterministically when the last reference goes away. A
-generator or future reachable only through a reference cycle
-runs its cleanups when the cycle is collected, which happens at
-allocation points and at program shutdown; the exact collection
-point inside a run is not part of the language contract. See
+Each thread owns an isolated heap; values cross threads only
+as deep copies. The exceptions are channels, whose synchronized
+queue is shared by design, and `pointer` values, which cross as
+raw addresses inside the unsafe boundary. Generators and futures
+suspend and resume cooperatively on their owning thread.
+Dropping a suspended generator or future runs its deferred
+cleanups and releases its locals deterministically when the last
+reference goes away; one reachable only through a reference
+cycle runs its cleanups when the cycle is collected. See
 [Threads and channels](../guide/threads-and-channels.md).
 
 The ownership discipline at the bytecode level is specified in
