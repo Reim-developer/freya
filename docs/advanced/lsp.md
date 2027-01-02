@@ -72,8 +72,7 @@ Emacs with Eglot:
 VS Code uses the extension in `editors/vscode/`: syntax
 highlighting, snippets, and FreyaLSP as its client. Release
 channels, requirements, server discovery, and settings are
-specified in
-[editors/vscode/README.md](../../editors/vscode/README.md).
+specified in `editors/vscode/README.md`.
 
 The same command works in Zed through a custom language
 server entry in `settings.json`:
