@@ -1133,6 +1133,7 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
         return general_push(infer, state, depth, kind);
     }
     case FREYA_OPCODE_BUILD_ARRAY:
+    case FREYA_OPCODE_BUILD_ARRAY_FUSED:
     case FREYA_OPCODE_BUILD_TUPLE:
     case FREYA_OPCODE_BUILD_TUPLE_FUSED:
     case FREYA_OPCODE_BUILD_STRUCT:
@@ -1141,6 +1142,8 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
         uint16_t count = freya_jit_read_u16(
             chunk,
             offset + (opcode == FREYA_OPCODE_BUILD_ARRAY ||
+                              opcode ==
+                                  FREYA_OPCODE_BUILD_ARRAY_FUSED ||
                               opcode == FREYA_OPCODE_BUILD_TUPLE ||
                               opcode ==
                                   FREYA_OPCODE_BUILD_TUPLE_FUSED
@@ -1154,7 +1157,9 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
         }
         return general_push(
             infer, state, depth,
-            (uint8_t)(opcode == FREYA_OPCODE_BUILD_ARRAY
+            (uint8_t)(opcode == FREYA_OPCODE_BUILD_ARRAY ||
+                              opcode ==
+                                  FREYA_OPCODE_BUILD_ARRAY_FUSED
                           ? FREYA_TYPE_ARRAY
                           : opcode == FREYA_OPCODE_BUILD_TUPLE ||
                                     opcode ==

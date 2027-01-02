@@ -311,6 +311,14 @@ void freya_jit_build_tuple_fused(FreyaValue *sp,
    payload structure or 0xFFFF, count, field indexes of
    a structure payload, fused descriptors) in the
    chunk, and program resolves the declarations. */
+/* BUILD_ARRAY_FUSED specialized helper: operands points
+   at the instruction operands (count, fused count,
+   fused descriptors) in the chunk, and program
+   resolves the enum declarations. */
+void freya_jit_build_array_fused(FreyaValue *sp,
+                                 const FreyaCompiledProgram *program,
+                                 const uint8_t *operands,
+                                 uint16_t count);
 void freya_jit_build_enum_fused(FreyaValue *sp,
                                 const FreyaCompiledProgram *program,
                                 const uint8_t *operands,

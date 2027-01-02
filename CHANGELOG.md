@@ -226,6 +226,15 @@ the current forms.
   on every present call; an absent receiver still never
   calls the callback, and error, defer, finalizer, and
   recursion-limit behavior are unchanged.
+- An array literal built with wider-payload enumeration
+  elements carries their payload slots in the tail of
+  the array allocation instead of a private slot per
+  element, growth moving the tail and repointing the
+  fused elements. Values, evaluation order, and
+  ownership are unchanged: a copy-on-write spine copy
+  retains each element into its own storage, and an
+  element moved out of the array materializes a
+  private slot before it escapes.
 
 ## 0.1.1
 

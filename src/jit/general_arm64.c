@@ -2126,10 +2126,11 @@ static int emit_core_method_push_inline(Gen *gen,
     freya_a64_cmp_imm(gen, 10, FREYA_TYPE_ARRAY);
     helper[helper_count++] =
         freya_a64_b_cond(gen, FREYA_A64_NE);
-    freya_a64_ldur_w(gen, 10, TOP, -60); /* SHARED form */
-    freya_a64_cmp_imm(gen, 10, 1);
+    freya_a64_ldur_w(gen, 10, TOP, -60);
+    /* SHARED form or fused tail: helper */
+    freya_a64_cmp_imm(gen, 10, 0);
     helper[helper_count++] =
-        freya_a64_b_cond(gen, FREYA_A64_EQ);
+        freya_a64_b_cond(gen, FREYA_A64_NE);
     freya_a64_ldur(gen, 9, TOP, -56); /* array object */
     freya_a64_ldr(gen, 10, 9, 0);     /* refcount */
     freya_a64_cmp_imm(gen, 10, 2);
@@ -4436,8 +4437,9 @@ FreyaJitCode *freya_jit_compile_general(
             break;
         }
         case FREYA_OPCODE_BUILD_TUPLE_FUSED:
+        case FREYA_OPCODE_BUILD_ARRAY_FUSED:
         case FREYA_OPCODE_BUILD_ENUM_FUSED: {
-            int tuple = opcode == FREYA_OPCODE_BUILD_TUPLE_FUSED;
+            int tuple = opcode != FREYA_OPCODE_BUILD_ENUM_FUSED;
             uint16_t count = freya_jit_read_u16(
                 chunk, offset + (tuple ? 1 : 7));
             if (inlined != NULL) {
@@ -4460,7 +4462,10 @@ FreyaJitCode *freya_jit_compile_general(
             } else {
                 emit_sp_call_struct(
                     &gen,
-                    (uintptr_t)(tuple
+                    (uintptr_t)(opcode ==
+                                        FREYA_OPCODE_BUILD_ARRAY_FUSED
+                                    ? &freya_jit_build_array_fused
+                                : tuple
                                     ? &freya_jit_build_tuple_fused
                                     : &freya_jit_build_enum_fused),
                     (uintptr_t)program,

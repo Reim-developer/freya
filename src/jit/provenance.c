@@ -2702,6 +2702,7 @@ static void provenance_scan(Provenance *provenance,
             pushes = 1;
             break;
         case FREYA_OPCODE_BUILD_ARRAY:
+        case FREYA_OPCODE_BUILD_ARRAY_FUSED:
         case FREYA_OPCODE_BUILD_TUPLE:
         case FREYA_OPCODE_BUILD_TUPLE_FUSED: {
             uint16_t count = freya_jit_read_u16(chunk, ip + 1);
@@ -2713,7 +2714,9 @@ static void provenance_scan(Provenance *provenance,
                            &prov[depth - count],
                            count * sizeof(ProvEntry));
                     if (opcode ==
-                        FREYA_OPCODE_BUILD_TUPLE_FUSED) {
+                            FREYA_OPCODE_BUILD_TUPLE_FUSED ||
+                        opcode ==
+                            FREYA_OPCODE_BUILD_ARRAY_FUSED) {
                         prov_wrap_fused(
                             provenance, chunk, ip + 3, count,
                             provenance->places[place].elems,

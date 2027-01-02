@@ -1544,14 +1544,37 @@ static void compile_expr_inner(Compiler *compiler,
         }
         break;
     }
-    case FREYA_EXPR_ARRAY_LITERAL:
+    case FREYA_EXPR_ARRAY_LITERAL: {
+        /* Fused wider-payload enum elements: the payload
+           compiles in place of the enum construction and
+           BUILD_ARRAY_FUSED moves it into the tail of the
+           array allocation, past the usable capacity,
+           exactly as a tuple element fuses into the slab
+           tail. */
+        FusedFields fused;
+        fused.count = 0;
         for (i = 0; i < expr->args.count; i++) {
-            freya_compiler_compile_expr(compiler,
-                         *(FreyaIrExpr **)freya_vec_get(&expr->args, i));
+            FreyaIrExpr *element =
+                *(FreyaIrExpr **)freya_vec_get(&expr->args, i);
+            int enum_index = -1;
+            FreyaIrExpr *payload = fused_enum_payload(
+                compiler, element, &enum_index);
+            compile_fused_value(compiler, element, payload,
+                                enum_index, i, &fused);
         }
-        freya_compiler_emit_op(compiler, FREYA_OPCODE_BUILD_ARRAY, expr->span);
-        freya_compiler_emit_u16(compiler, expr->args.count, expr->span);
+        freya_compiler_emit_op(
+            compiler,
+            fused.count > 0 ? FREYA_OPCODE_BUILD_ARRAY_FUSED
+                            : FREYA_OPCODE_BUILD_ARRAY,
+            expr->span);
+        freya_compiler_emit_u16(compiler, expr->args.count,
+                                expr->span);
+        if (fused.count > 0) {
+            emit_fused_descriptors(compiler, &fused,
+                                   expr->span);
+        }
         break;
+    }
     case FREYA_EXPR_COLLECTION_LITERAL: {
         int is_map = strcmp(expr->text, "Map") == 0;
         for (i = 0; i < expr->args.count; i++) {

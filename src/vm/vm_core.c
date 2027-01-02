@@ -1820,8 +1820,20 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             if (backing->array->length == 0) {
                 result = freya_vm_option_value(vm, aux, 0, freya_value_void());
             } else {
-                FreyaValue last = backing->array
-                                      ->items[backing->array->length - 1];
+                FreyaValue last;
+                /* A fused element moved out of the array
+                   materializes a private payload slot
+                   before it escapes the tail, while it
+                   still sits in the items. */
+                if (freya_value_enum_is_fused(
+                        &backing->array->items[
+                            backing->array->length - 1])) {
+                    freya_value_enum_materialize_payload(
+                        &backing->array->items[
+                            backing->array->length - 1]);
+                }
+                last = backing->array
+                           ->items[backing->array->length - 1];
                 backing->array->length--;
                 backing->array->items[backing->array->length] =
                     freya_value_void();
@@ -1906,7 +1918,13 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
         at = (size_t)index;
         if (freya_value_is_shared(&receiver)) {
             FreyaValue *backing = &receiver.array->items[0];
-            FreyaValue removed = backing->array->items[at];
+            FreyaValue removed;
+            if (freya_value_enum_is_fused(
+                    &backing->array->items[at])) {
+                freya_value_enum_materialize_payload(
+                    &backing->array->items[at]);
+            }
+            removed = backing->array->items[at];
             memmove(backing->array->items + at,
                     backing->array->items + at + 1,
                     (length - at - 1) * sizeof *backing->array->items);
@@ -1917,7 +1935,13 @@ void freya_vm_call_core_method(FreyaVm *vm, FreyaVmFrame *frame,
             break;
         }
         if (freya_vm_receiver_unique(vm, frame, writeback, receiver)) {
-            FreyaValue removed = receiver.array->items[at];
+            FreyaValue removed;
+            if (freya_value_enum_is_fused(
+                    &receiver.array->items[at])) {
+                freya_value_enum_materialize_payload(
+                    &receiver.array->items[at]);
+            }
+            removed = receiver.array->items[at];
             memmove(receiver.array->items + at,
                     receiver.array->items + at + 1,
                     (length - at - 1) * sizeof *receiver.array->items);
