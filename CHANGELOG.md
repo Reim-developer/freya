@@ -41,6 +41,22 @@ in the superseded 0.2.0 section.
   or payload materializes a private slot before it
   escapes.
 
+- A `Maybe` or `Result` `map` or `and_then` callback
+  reached through a variable, a factory, a parameter,
+  or a container read now names the receiver payload
+  the same way a literal or named callback does: the
+  candidate search scans a bounded number of callers
+  whose callback the bytecode does not name and
+  verifies against the callback each site actually
+  names, so a callback returning its parameter, or a
+  `Some` or `Success` wrapping it, guards the payload
+  at the call site instead of guard-missing into the
+  shared helper on every present call. A caller past
+  the bound, a payload swapped for one no filling
+  named, and an absent receiver keep the exact
+  behavior they had, and error and defer behavior is
+  unchanged.
+
 - A closure or dynamic value read out of a `Maybe` or
   `Result` `map` or `and_then` result now splices at
   the call site: the candidate search carries the
