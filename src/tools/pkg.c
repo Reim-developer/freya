@@ -7,39 +7,19 @@
 #include <string.h>
 #include <sys/stat.h>
 
-/* Package manager.
- *
- * Manifest deps.frey, analyzed in the sandbox like
- * build.frey (see include/freya/deps_file.h):
- *   FROM std IMPORT deps
- *   PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE deps::Manifest:
- *       d.package("app", version: "0.1.0")
- *       IMMUTABLE VALUE VARIABLE greeter: deps::Dependency = d.path("greeter", "../greeter")
- *       IMMUTABLE VALUE VARIABLE helper: deps::Dependency = d.git("helper",
- *           "https://example.com/helper.git", tag: "v1")
- *       IMMUTABLE VALUE VARIABLE json: deps::Dependency = d.registry("json", "^1.2.0")
- *
- *       RETURN d.manifest(ARRAY greeter, helper, json END)
- *   END FUNCTION manifest
- *
- * install resolves dependencies (transitively, highest
- * version satisfying every constraint), copies each package
- * into the FreyaPackages store at <store>/<name>@<version>/
- * (a consumer path dependency stays in place), and writes
- * freya.lock with the exact version, source, and tree hash
- * of each, one tab-separated name/version/source/hash line
- * per package. The lockfile is
- * generated data: a build requires it to cover every
- * dependency deps.frey declares. Registry dependencies
- * resolve against $FREYA_REGISTRY, a directory laid out as
- * <name>/<version>/ containing the package; the hosted
- * registry protocol is documented in the guide and mirrors
- * this layout over HTTPS.
- *
- * Directory copying and removal are native filesystem
- * walks (pkg_fs.c): a package path is never interpreted by
- * a shell. Git cloning shells out to the system git: the
- * ecosystem owns that wheel. */
+/* Package manager. Manifest deps.frey is analyzed in the sandbox like
+   build.frey (see include/freya/deps_file.h). install resolves
+   dependencies transitively (highest version satisfying every
+   constraint), copies each package into the FreyaPackages store at
+   <store>/<name>@<version>/ (a consumer path dependency stays in
+   place), and writes freya.lock with the exact version, source, and
+   tree hash of each, one tab-separated line per package. A build
+   requires the lock to cover every declared dependency. Registry
+   dependencies resolve against $FREYA_REGISTRY, a directory laid out
+   as <name>/<version>/; the hosted registry mirrors this layout over
+   HTTPS. Directory copying and removal are native filesystem walks
+   (pkg_fs.c); git cloning uses the system git. A package path is never
+   interpreted by a shell. */
 
 /* Split by responsibility:
      pkg.c         project scaffolding, pkg add, dispatch

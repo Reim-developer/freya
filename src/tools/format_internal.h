@@ -5,18 +5,12 @@
 
 #include "freya/lexer.h"
 
-/* Token-based formatter, split by responsibility:
-     format_layout.c  spacing, per-statement layout facts,
-                      and legal break points
-     format_emit.c    elements (tokens plus recovered
-                      comments), logical statements, and
-                      segment emission
-     format.c         statement assembly over the element
-                      stream and the freya fmt command
-   The layout facts are computed once per statement so
-   spacing, width, and break decisions are identical
-   however the statement is wrapped: that is what makes
-   reflow idempotent. */
+/* Token-based formatter internals: format_layout.c (spacing, per-
+   statement layout facts, legal break points), format_emit.c
+   (elements, logical statements, segment emission), and format.c
+   (statement assembly and the freya fmt command). Layout facts are
+   computed once per statement so spacing, width, and break decisions
+   are identical however the statement is wrapped. */
 
 #define FORMAT_WIDTH 100
 #define FORMAT_TAB_WIDTH 4

@@ -10,45 +10,22 @@
 #define FORMAT_WIDTH 100
 #define FORMAT_TAB_WIDTH 4
 
-/* Token-based formatter. The lexer already knows every token's
-   exact source span, so formatting re-emits the original token
-   text (literals, string interpolations, and number suffixes are
-   byte-identical) with canonical spacing and indentation, and
-   recovers comments from the gaps between tokens.
-
-   Reflow groups each logical statement across physical lines --
-   brackets opened inside it, a trailing binary operator or
-   assignment, and a leading .method continue it, while a block
-   colon ends it -- then joins split lines that fit and wraps
-   lines past FORMAT_WIDTH columns. Wrapping breaks only where
-   the parser skips newlines: after a binary operator or
-   assignment, after a comma inside brackets, or before a
-   method/field dot, never inside a string, an interpolation, a
-   generic argument list, or after a match colon. A comment or a
-   blank line inside a statement forces a break and stays
-   attached to the segment it followed; a segment with no legal
-   break point stays long. The formatted token stream is the
-   original modulo newlines, so behavior is preserved, and every
-   decision depends only on the statement's tokens, its forced
-   breaks, and its indent, so formatting is idempotent.
-
-   Indentation follows block depth: a statement ending in a
-   block-opening colon indents its body one tab, its END line
-   aligns with the opener at every depth, ELSE aligns with
-   its opener, and continuation lines indent one more tab
-   than their statement. Blank lines are canonical around
-   blocks, declarations, and logic groups: one blank line
-   separates sibling declarations, a COMMENT or ANNOTATIONS
-   prefix from what precedes it, a completed block from the
-   next sibling, a variable-declaration group from the
-   statement before or after it, a control header or match
-   arm from a preceding simple statement, and a RETURN,
-   YIELD, BREAK, or CONTINUE from what precedes it; no
-   blank line stands after an opener, before END or ELSE,
-   between consecutive variable declarations, or between
-   an attached prefix or standalone comment and the
-   statement it introduces. Other author blank lines
-   collapse to one and stay. */
+/* Token-based formatter: re-emits original token text (literals,
+   interpolations, and number suffixes byte-identical) with canonical
+   spacing and indentation, recovering comments from the gaps between
+   tokens. Reflow groups each logical statement across physical lines,
+   joins split lines that fit, and wraps past FORMAT_WIDTH columns only
+   where the parser skips newlines (after a binary operator or
+   assignment, after a comma inside brackets, before a method or field
+   dot); never inside a string, interpolation, generic argument list,
+   or after a match colon. A comment or blank line inside a statement
+   forces a break; a segment with no legal break point stays long. The
+   output token stream is the original modulo newlines, and formatting
+   is idempotent. Indentation follows block depth: a block-opening
+   colon indents its body one tab, END and ELSE align with their
+   opener, and continuation lines indent one more tab. Blank lines are
+   canonical around blocks, declarations, and logic groups; other
+   author blank lines collapse to one. */
 
 /* What the previous emitted statement was, for canonical
    blank lines. An attached prefix is a COMMENT block or a

@@ -18,18 +18,14 @@
 
 namespace freya::lsp {
 
-/* The merged symbol index, after clangd: a dynamic layer of
-   open documents (always fresh, shadows everything) over a
-   background layer built by scanning the workspace on a
-   thread pool. Features query one merged view and never
-   learn which layer answered. Background files are analyzed
-   syntax-only through the query database, so a rescan of
-   unchanged files reuses memos instead of reparsing, and
-   each file is published as soon as it is indexed rather
-   than when the whole scan lands. Opening a file replaces
-   its background entry with the checked snapshot. The index
-   owns the database: it is the one component every layer
-   already reaches. */
+/* Merged symbol index: a dynamic layer of open documents (always
+   fresh, shadows everything) over a background layer built by scanning
+   the workspace on a thread pool. Features query one merged view.
+   Background files are analyzed syntax-only through the query
+   database, so rescanning unchanged files reuses memos, and each file
+   publishes as soon as it is indexed. Opening a file replaces its
+   background entry with the checked snapshot. The index owns the
+   database. */
 /* Whether a file belongs to a module tree: reachable from
    a declared target entry in build.frey, or, without a
    project, from a workspace file declaring main. Unknown

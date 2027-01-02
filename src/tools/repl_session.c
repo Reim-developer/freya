@@ -25,45 +25,17 @@
 #include "freya/vm.h"
 #include "tools/repl_internal.h"
 
-/* The REPL session is persistent state, not source replay.
- *
- * Declarations and statements still accumulate as source, and each
- * new input is loaded, checked, and compiled against the whole
- * accumulated program, so redeclaration, typing, generics, and
- * imports keep exactly the language's own semantics. What runs,
- * though, is only the new input:
- *
- * - The compiled program is append-only. Functions, structs, and
- *   enums from a fresh compilation that the session already has
- *   (matched by their qualified or mangled name) keep their
- *   existing index and declaration pointer; new ones are appended
- *   with their bytecode operands remapped to session indices.
- *   Lambdas and the synthesized main are appended fresh whenever
- *   new code references them, because their names are not stable
- *   identities across compilations. A closure or generator value
- *   created by an earlier input therefore keeps pointing at the
- *   same function, and struct/enum equality keeps comparing the
- *   same declaration pointer.
- * - A statement input is cut out of the synthesized main between
- *   two silent marker statements and appended as its own chunk
- *   function. It runs once, in a frame whose locals are the
- *   session locals, so bindings persist in their slots and side
- *   effects (writing a file, reading a line) happen exactly once.
- * - FreyaReplSession bindings are held in cells. A variable captured by a
- *   closure in a later input is then already the shared cell the
- *   closure loads, and loads and stores through a cell are
- *   transparent to the rest of the bytecode.
- * - Before a statement input runs, the session locals and cell
- *   contents are snapshotted. An input that fails at runtime
- *   restores the snapshot, so its bindings do not commit and
- *   assignments it made are rolled back; side effects it already
- *   performed outside the session are not undone. An input that
- *   fails to check or compile never runs and is not committed.
- *
- * Every compilation arena is kept for the life of the session:
- * appended functions borrow names and declaration pointers from
- * them, and values in session locals may point at declarations
- * from any earlier input. */
+/* REPL session compilation and merge. The compiled program is append-
+   only: functions, structs, and enums a fresh compilation already has
+   (matched by qualified or mangled name) keep their index and
+   declaration pointer; new ones append with bytecode operands remapped
+   to session indices. Lambdas and the synthesized main append fresh
+   whenever new code references them. A closure or generator value from
+   an earlier input therefore keeps pointing at the same function, and
+   struct/enum equality keeps comparing the same declaration pointer.
+   Every compilation arena is kept for the life of the session:
+   appended functions borrow names and declaration pointers from them,
+   and session values may point at declarations from any earlier input. */
 
 
 void *freya_repl_xrealloc(void *ptr, size_t size) {

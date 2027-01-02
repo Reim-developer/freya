@@ -26,21 +26,13 @@
 #include <unistd.h>
 #endif
 
-/* TCP handles and the raw socket helpers shared with the
- * HTTP client in http.c.
- *
- * Sockets are small integer handles into a process table;
- * closing twice is a no-op and a stale handle is a Failure, never
- * a crash. The table is process-wide (not per VM) because a
- * handle is just an integer in Freya code and may be passed between
- * VMs, including VMs on other threads: the canonical server
- * shape binds a listener, accepts on a spawned thread, and
- * connects from the main thread, so table operations are
- * synchronized and distinct handles may be created, used, and
- * closed concurrently. The lock is never held across a blocking
- * socket call. Closing a handle concurrently with an operation
- * on that same handle remains the caller's synchronization,
- * exactly as with close(2) against a concurrent read(2). */
+/* TCP handles and raw socket helpers shared with the HTTP client.
+   Sockets are small integer handles into a process-wide table (handles
+   may pass between VMs and threads): closing twice is a no-op, a stale
+   handle is a Failure, and table operations are synchronized. The lock
+   is never held across a blocking socket call. Closing a handle
+   concurrently with an operation on that same handle is the caller
+   synchronization responsibility. */
 
 /* Sized past the usual per-process descriptor limit, so the
    table is never the binding constraint on concurrent

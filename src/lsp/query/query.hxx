@@ -16,37 +16,22 @@
 
 namespace freya::lsp {
 
-/* The incremental query database: rust-analyzer's Salsa
-   model, scaled to FreyaLSP. Inputs are file texts, set only
-   from outside a query (the server loop, the background
-   scan); everything derived is a memoized query over them:
-
-     syntax(uri)    lex, parse, extract symbols
-     signature(uri) fingerprint of the public surface
-     checked(uri)   loader and checker diagnostics
-
-   Each input set that actually changes text advances the
-   database revision and stamps the input. A query memo
-   records the revision it was verified at, the input hash
-   it was computed from, and the revision its value last
-   changed at. Re-asking a query revalidates it red-green:
-   unchanged inputs verify green and reuse the memo, changed
-   inputs recompute red. When a recomputation produces the
-   same signature as before -- an edit inside a function
-   body -- the changed-at revision is backdated, so
-   dependents that recorded the signature see no change and
-   stay green. That is the firewall behind the invariant
-   that typing in a body never invalidates importers.
-
-   Durability separates inputs by how likely they are to
-   change: open buffers are Low, standard library and installed package
-   files are High. A memo that read only High inputs skips
-   revalidation entirely while no High input has changed,
-   however many keystrokes land elsewhere.
-
-   Queries are pure functions of their inputs and may run on
-   any thread; the database serializes its bookkeeping and
-   builds snapshots outside the lock. */
+/* Incremental query database. Inputs are file texts, set only from
+   outside a query (the server loop, the background scan); derived
+   values are memoized queries: syntax(uri) (lex, parse, symbols),
+   signature(uri) (public-surface fingerprint), and checked(uri)
+   (loader and checker diagnostics). A text-changing input set advances
+   the revision and stamps the input. A memo records its verified
+   revision, input hash, and last-changed revision; re-asking
+   revalidates against unchanged inputs and recomputes on changed ones.
+   A recomputation with the same signature backdates the changed-at
+   revision, so dependents stay valid: editing a function body does not
+   invalidate importers. Durability separates open buffers (Low) from
+   standard library and installed package files (High); a memo that
+   read only High inputs skips revalidation while no High input has
+   changed. Queries are pure functions of their inputs and may run on
+   any thread; the database serializes bookkeeping and builds snapshots
+   outside the lock. */
 
 using Revision = std::uint64_t;
 

@@ -27,19 +27,15 @@
 #include "freya/jit.h"
 #include "freya/vm.h"
 
-/* The freya test runner: discovery, per-file loading, and
-   per-test execution with captured stdout. Test semantics live in
-   the checker/compiler/VM; this file owns only the command-line
-   surface: which files, which tests, what is printed, and the
-   exit status.
-
-   Which files: explicit paths name files or directories to
-   discover in. With no paths inside a project (a build.frey
-   in the working directory) the declared freya_test targets
-   are the suite, exactly as declared; a *_test.frey file in
-   the project that no target declares is a diagnostic, not
-   a silent skip. With no paths and no build.frey, the
-   current directory is discovered as before. */
+/* The freya test runner: discovery, per-file loading, and per-test
+   execution with captured stdout. Test semantics live in the checker,
+   compiler, and VM; this file owns which files, which tests, what is
+   printed, and the exit status. Explicit paths name files or
+   directories to discover in. With no paths inside a project, the
+   declared freya_test targets are the suite exactly as declared, and
+   an undeclared *_test.frey file is a diagnostic, not a silent skip.
+   With no paths and no build.frey, the current directory is
+   discovered. */
 
 typedef struct {
     char **items;
