@@ -805,10 +805,11 @@ FreyaValue freya_value_tuple(size_t length) {
 }
 
 /* The slab header overlaying the first slot of a tuple
-   slab: how many tuples still name the slab, and the
-   slab size in slots, which selects the pool class the
-   storage returns to. The field slots follow the header
-   slot, so every tuple's fields keep value alignment. */
+   or structure slab: how many siblings still name the
+   slab, and the slab size in slots, which selects the
+   pool class the storage returns to. The field slots
+   follow the header slot, so every sibling's fields
+   keep value alignment. */
 typedef struct {
     size_t refcount;
     size_t slots;
@@ -865,6 +866,57 @@ FreyaValue freya_value_tuple_array(size_t count, size_t length,
     return result;
 }
 
+FreyaValue freya_value_struct_array(
+    const FreyaIrStructDecl *decl, size_t count,
+    size_t tail, size_t capacity,
+    FreyaValue **fields_out, FreyaValue **tail_out) {
+    size_t fields = decl->fields.count;
+    FreyaValue *storage;
+    FreyaValue result;
+    TupleSlab *slab;
+    size_t i;
+    *fields_out = NULL;
+    *tail_out = NULL;
+    if (count == 0) {
+        return freya_value_array(0);
+    }
+    /* One slab for every structure's fields, with the
+       fused payload tail past them, as in
+       freya_value_tuple_array: the header count starts
+       at the structure count and each structure records
+       its slot distance back to the header under
+       FREYA_STRUCT_SLAB_TAG, so a structure that moves
+       out of the array keeps the slab alive through its
+       own release, tail included, and the last sibling
+       pools it. A retained copy is an ordinary
+       structure with private storage and its own fused
+       tail, as the retain walk already builds. The
+       field and tail slots stay uninitialized for the
+       caller to fill before the array escapes, as in
+       the tuple slab. */
+    storage = pool_alloc_slots(1 + count * fields + tail);
+    slab = (TupleSlab *)storage;
+    slab->refcount = count;
+    slab->slots = 1 + count * fields + tail;
+    result = freya_value_array_with_capacity(count, capacity);
+    for (i = 0; i < count; i++) {
+        FreyaValue structure = freya_value_void();
+        structure.kind = FREYA_TYPE_STRUCT;
+        structure.value_aux =
+            FREYA_STRUCT_SLAB_TAG |
+            (uint32_t)(1 + i * fields);
+        structure.struct_decl = decl;
+        structure.struct_fields = storage + 1 + i * fields;
+        result.array->items[i] = structure;
+    }
+    *fields_out = storage + 1;
+    if (tail > 0) {
+        *tail_out = storage + 1 + count * fields;
+    }
+    freya_gc_on_allocation();
+    return result;
+}
+
 int freya_runtime_pool_tuple_storage(FreyaValue value) {
     TupleSlab *slab;
     if (value.value_aux == 0) {
@@ -873,6 +925,24 @@ int freya_runtime_pool_tuple_storage(FreyaValue value) {
         return 1;
     }
     slab = (TupleSlab *)(value.tuple_fields - value.value_aux);
+    if (--slab->refcount != 0) {
+        return 0;
+    }
+    freya_runtime_pool_slots(slab, slab->slots);
+    return 1;
+}
+
+int freya_runtime_pool_struct_storage(FreyaValue value) {
+    TupleSlab *slab;
+    if ((value.value_aux & FREYA_STRUCT_SLAB_TAG) == 0) {
+        freya_runtime_pool_slots(
+            value.struct_fields,
+            value.struct_decl->fields.count + value.value_aux);
+        return 1;
+    }
+    slab = (TupleSlab *)(value.struct_fields -
+                         (value.value_aux &
+                          ~FREYA_STRUCT_SLAB_TAG));
     if (--slab->refcount != 0) {
         return 0;
     }
@@ -2001,6 +2071,28 @@ static inline void release_pool_tuple_inline(FreyaValue value) {
     }
 }
 
+/* Pools structure field storage inline, as
+   freya_runtime_pool_struct_storage does, without the
+   call on the bulk path: an ordinary structure pools
+   its field array and fused tail together, a slab
+   structure drops the slab count and only the last
+   sibling pools the slab. */
+static inline void release_pool_struct_inline(FreyaValue value) {
+    TupleSlab *slab;
+    if ((value.value_aux & FREYA_STRUCT_SLAB_TAG) == 0) {
+        freya_runtime_pool_slots(
+            value.struct_fields,
+            value.struct_decl->fields.count + value.value_aux);
+        return;
+    }
+    slab = (TupleSlab *)(value.struct_fields -
+                         (value.value_aux &
+                          ~FREYA_STRUCT_SLAB_TAG));
+    if (--slab->refcount == 0) {
+        freya_runtime_pool_slots(slab, slab->slots);
+    }
+}
+
 /* Releases a structure or tuple whose fields are all bulk
    leaves - the map value, the array element - in two
    flat loops with no recursion, fields in reverse and
@@ -2029,9 +2121,7 @@ static inline int release_bulk_fields_leaf(FreyaValue value) {
         release_bulk_leaf_value(fields[i]);
     }
     if (value.kind == FREYA_TYPE_STRUCT) {
-        freya_runtime_pool_slots(
-            value.struct_fields,
-            value.struct_decl->fields.count + value.value_aux);
+        release_pool_struct_inline(value);
     } else {
         release_pool_tuple_inline(value);
     }
@@ -2249,9 +2339,7 @@ static int release_bulk_attempt(FreyaValue value, int depth,
         return 2;
     }
     if (value.kind == FREYA_TYPE_STRUCT) {
-        freya_runtime_pool_slots(
-            value.struct_fields,
-            value.struct_decl->fields.count + value.value_aux);
+        release_pool_struct_inline(value);
     } else if (value.kind == FREYA_TYPE_TUPLE) {
         release_pool_tuple_inline(value);
     } else {
@@ -2627,9 +2715,7 @@ static void release_pool_frame(FreyaValue value) {
         return;
     }
     if (value.kind == FREYA_TYPE_STRUCT) {
-        freya_runtime_pool_slots(
-            value.struct_fields,
-            value.struct_decl->fields.count + value.value_aux);
+        freya_runtime_pool_struct_storage(value);
         return;
     }
     if (value.kind == FREYA_TYPE_TUPLE) {

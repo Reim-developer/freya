@@ -166,6 +166,27 @@
  *   the last sibling pools the tail with the slab and a
  *   field moved out materializes a private slot before
  *   it escapes.
+ * - A structure built by freya_value_struct_array shares
+ *   one slab allocation with its sibling structures of
+ *   the same declaration, exactly as a tuple array
+ *   shares its slab: the header slot carries a
+ *   reference count of the structures naming it, and
+ *   each structure records under FREYA_STRUCT_SLAB_TAG
+ *   in value_aux the slot distance from its fields back
+ *   to that header, in place of the fused tail count an
+ *   ordinary structure records there. Releasing such a
+ *   structure releases its fields and drops the slab
+ *   count; the last sibling pools the slab, its tail
+ *   of fused range and nested-enumeration field
+ *   payload slots included. A structure that moves out
+ *   of the array therefore keeps the slab alive exactly
+ *   as long as it lives, and a retained copy allocates
+ *   private field storage as any structure copy does,
+ *   fusing its wider-payload enumeration fields into
+ *   its own tail there. The slab is new storage, never
+ *   the source storage a copy was made from, so a place
+ *   write through a slab structure lands in that
+ *   structure alone.
  * - Reference cycles are collected automatically by the cycle
  *   collector in freya/gc.h (Bacon-Rajan trial deletion) on top of
  *   the counts: acyclic objects still free deterministically at
@@ -255,6 +276,15 @@ typedef struct FreyaArray FreyaArray;
    construction bound every tail-fusing copy shares. */
 #define FREYA_ARRAY_TAIL_MAX 16u
 
+/* The value_aux tag of a structure whose fields live in
+   a slab shared with its sibling structures (see the
+   ownership note above); the low thirty-one bits are
+   the slot distance from the fields back to the slab
+   header. An ordinary structure records a fused tail
+   count there instead, at most seventeen, so the tag
+   never collides with it. */
+#define FREYA_STRUCT_SLAB_TAG 0x80000000u
+
 /* Tagged value: scalars are stored inline, strings and arrays are
    heap objects, and a struct value owns its field array. The union
    keeps stack copies small; kind says which member is active. */
@@ -269,7 +299,9 @@ typedef struct FreyaValue {
        fused into a structure field array tail or a
        payload slab. For a structure it is the count of
        fused payload slots in that tail, zero for an
-       ordinary field array; a structure that is itself
+       ordinary field array, or FREYA_STRUCT_SLAB_TAG
+       with the slot distance back to a shared slab
+       header; a structure that is itself
        an enumeration payload counts its own payload
        slot at the head of the tail, plus any fused
        field slots past it. For
@@ -651,6 +683,32 @@ FreyaValue freya_value_tuple_array(size_t count, size_t length,
                                    size_t tail, size_t capacity,
                                    FreyaValue **fields_out,
                                    FreyaValue **tail_out);
+/* Array of count structures of one declaration, sharing
+   one slab allocation for every structure's fields
+   instead of one field allocation per structure, the
+   structure form of freya_value_tuple_array: two heap
+   objects however many structures the array holds.
+   The structure descriptors land in the array items
+   and *fields_out receives the slab field slots,
+   count * fields uninitialized values in structure
+   order, for the caller to fill every one before the
+   array escapes or any allocation can collect; an
+   empty array allocates no slab and *fields_out is
+   NULL. The slab carries tail further slots past the
+   fields, and *tail_out receives them, likewise
+   uninitialized, for the caller to fuse range and
+   nested-enumeration field payloads into instead of
+   retaining each behind a private slot; a tail of
+   zero leaves *tail_out NULL. The array carries room
+   for capacity items, raised to count when smaller.
+   The caller keeps count * fields below the slab
+   distance bound the tagged value_aux encodes - the
+   distance fits the low thirty-one bits - and falls
+   back to retaining each structure past it. */
+FreyaValue freya_value_struct_array(
+    const FreyaIrStructDecl *decl, size_t count,
+    size_t tail, size_t capacity,
+    FreyaValue **fields_out, FreyaValue **tail_out);
 FreyaValue freya_value_enum(const FreyaIrEnumDecl *decl, size_t variant,
                             FreyaValue payload); /* takes payload */
 /* Whether this enum carries its single-word payload inline
@@ -964,6 +1022,15 @@ void freya_runtime_pool_array(FreyaArray *array);
    collector counts a slab once, as the one heap object
    it is. Used by the release walk and the collector. */
 int freya_runtime_pool_tuple_storage(FreyaValue value);
+/* Pools a structure's field storage after its fields
+   released: an ordinary structure pools its field
+   array and fused tail together, a slab structure
+   drops the slab count and only the last sibling
+   pools the slab. Returns whether storage pooled, so
+   the cycle collector counts a slab once, as the one
+   heap object it is. Used by the release walk and
+   the collector. */
+int freya_runtime_pool_struct_storage(FreyaValue value);
 
 /* Pool hook for heap objects that own synchronized native state
    (Channel, JoinHandle). The VM layer registers one hook at
