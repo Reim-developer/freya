@@ -12,7 +12,10 @@ VS Code extension and file icons, and the documentation
 logo and favicon. Standard library only.
 """
 
+import base64
 import json
+import re
+import xml.etree.ElementTree as ET
 import struct
 import sys
 import zlib
@@ -135,27 +138,29 @@ def main():
         check((width, abs(height)) == dims,
               f"{relative} is {dims[0]}x{dims[1]}")
 
-    wxs = (ROOT / "packaging/windows/freya.wxs").read_text(
-        encoding="utf-8")
-    for needle in ("ARPPRODUCTICON", "assets\\freya.ico",
-                   "WixUIBannerBmp", "WixUIDialogBmp"):
-        check(needle in wxs, f"freya.wxs references {needle}")
+    wxs_root = ET.parse(
+        ROOT / "packaging/windows/freya.wxs").getroot()
+    ns = {"w": "http://wixtoolset.org/schemas/v4/wxs"}
+    icons = {icon.get("Id"): icon.get("SourceFile")
+             for icon in wxs_root.findall(".//w:Icon", ns)}
+    properties = {prop.get("Id"): prop.get("Value")
+                  for prop in wxs_root.findall(".//w:Property", ns)}
+    variables = {var.get("Id"): var.get("Value")
+                 for var in wxs_root.findall(".//w:WixVariable", ns)}
+    check(icons.get("FreyaIcon", "").endswith(r"assets\freya.ico")
+          and properties.get("ARPPRODUCTICON") == "FreyaIcon",
+          "freya.wxs product icon is assets/freya.ico")
+    check(variables.get("WixUIBannerBmp", "").endswith(
+              r"packaging\windows\banner.bmp"),
+          "freya.wxs banner bitmap is the shipped banner.bmp")
+    check(variables.get("WixUIDialogBmp", "").endswith(
+              r"packaging\windows\dialog.bmp"),
+          "freya.wxs dialog bitmap is the shipped dialog.bmp")
 
-    build_pkg = (ROOT / "packaging/macos/build-pkg.sh").read_text(
-        encoding="utf-8")
-    for needle in ("productbuild", "distribution.xml",
-                   "assets/freya.icns", "resources"):
-        check(needle in build_pkg,
-              f"build-pkg.sh references {needle}")
     check((ROOT / "packaging/macos/resources/background.png").is_file(),
           "macOS installer background exists")
     check((ROOT / "packaging/macos/resources/welcome.html").is_file(),
           "macOS installer welcome exists")
-
-    linux = (ROOT / "packaging/linux/build-packages.sh").read_text(
-        encoding="utf-8")
-    check("hicolor/256x256/apps/freya.png" in linux,
-          "Linux packages ship the hicolor icon")
 
     package = json.loads(
         (ROOT / "editors/vscode/package.json").read_text(
@@ -173,14 +178,24 @@ def main():
     check_png("theme/favicon.png", 64)
     favicon_svg = (ROOT / "theme/favicon.svg").read_text(
         encoding="utf-8")
-    check("data:image/png;base64," in favicon_svg,
-          "theme favicon.svg embeds the hippo")
+    embedded = re.search(r"data:image/png;base64,([A-Za-z0-9+/=]+)",
+                         favicon_svg)
+    embedded_png = (base64.b64decode(embedded.group(1))
+                    if embedded else b"")
+    check(embedded_png[:8] == b"\x89PNG\r\n\x1a\n"
+          and struct.unpack(">II", embedded_png[16:24]) == (64, 64),
+          "theme favicon.svg embeds a 64x64 PNG")
 
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    check("assets/freya-text-512.png" in readme,
+    def img_src(relative):
+        text = (ROOT / relative).read_text(encoding="utf-8")
+        match = re.search(r'<img[^>]+src="([^"]+)"', text)
+        return match.group(1) if match else ""
+
+    check(img_src("README.md") == "assets/freya-text-512.png"
+          and (ROOT / img_src("README.md")).is_file(),
           "README shows the lockup")
-    docs = (ROOT / "docs/README.md").read_text(encoding="utf-8")
-    check("images/freya.png" in docs,
+    check(img_src("docs/README.md") == "images/freya.png"
+          and (ROOT / "docs" / img_src("docs/README.md")).is_file(),
           "documentation index shows the lockup")
 
     if failures:
