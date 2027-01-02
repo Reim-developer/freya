@@ -5354,6 +5354,45 @@ FreyaJitCode *freya_jit_compile_general(
             EMIT(&gen, 0xe9);
             freya_jit_emit_jump_to(&gen, SIZE_MAX);
             break;
+        case FREYA_OPCODE_DEFER_PUSH:
+        case FREYA_OPCODE_DEFER_RUN: {
+            /* A spliced body's push is flagged (inline_check
+               12) with its segment base and locals count in
+               the site; the watermark operand already names
+               the rebased slot. The caller body's own push
+               names its segment end directly. */
+            uint16_t operand =
+                freya_jit_read_u16(chunk, offset + 1);
+            uint16_t segment_end =
+                opcode == FREYA_OPCODE_DEFER_RUN
+                    ? 0
+                    : inlined != NULL &&
+                              inlined->inline_check[offset] == 12
+                          ? (uint16_t)(inlined->sites[offset].base +
+                                       inlined->sites[offset].aux)
+                          : (uint16_t)program
+                                ->functions[function_index]
+                                .max_locals;
+            if (opcode == FREYA_OPCODE_DEFER_RUN &&
+                inlined != NULL &&
+                inlined->inline_check[offset] == 13) {
+                /* Inline cleanup: discard the record into
+                   the scratch local the site names; the
+                   guarded splice after it calls the
+                   closure. */
+                emit_helper_call(
+                    &gen,
+                    (uintptr_t)&freya_jit_op_defer_discard,
+                    inlined->sites[offset].base, offset, locals,
+                    depth);
+            } else {
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_defer,
+                    pack_op(opcode, operand, segment_end, 0),
+                    offset, locals, depth);
+            }
+            break;
+        }
         case FREYA_OPCODE_YIELD:
             /* Suspend: the helper moves the yielded value into
                the frame and records the resume offset; exit

@@ -4295,6 +4295,43 @@ FreyaJitCode *freya_jit_compile_general(
                              offset, locals, depth);
             freya_a64_b_to(&gen, SIZE_MAX);
             break;
+        case FREYA_OPCODE_DEFER_PUSH:
+        case FREYA_OPCODE_DEFER_RUN: {
+            /* Segment bound as in general.c: a flagged
+               spliced push names it through its site, the
+               caller body's own push through the function. */
+            uint16_t operand =
+                freya_jit_read_u16(chunk, offset + 1);
+            uint16_t segment_end =
+                opcode == FREYA_OPCODE_DEFER_RUN
+                    ? 0
+                    : inlined != NULL &&
+                              inlined->inline_check[offset] == 12
+                          ? (uint16_t)(inlined->sites[offset].base +
+                                       inlined->sites[offset].aux)
+                          : (uint16_t)program
+                                ->functions[function_index]
+                                .max_locals;
+            if (opcode == FREYA_OPCODE_DEFER_RUN &&
+                inlined != NULL &&
+                inlined->inline_check[offset] == 13) {
+                /* Inline cleanup: discard the record into
+                   the scratch local the site names; the
+                   guarded splice after it calls the
+                   closure. */
+                emit_helper_call(
+                    &gen,
+                    (uintptr_t)&freya_jit_op_defer_discard,
+                    inlined->sites[offset].base, offset, locals,
+                    depth);
+            } else {
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_defer,
+                    pack_op(opcode, operand, segment_end, 0),
+                    offset, locals, depth);
+            }
+            break;
+        }
         case FREYA_OPCODE_YIELD:
             /* Suspend, mirroring general.c. */
             emit_helper_call(&gen, (uintptr_t)&freya_jit_op_yield,

@@ -281,6 +281,18 @@ the current forms.
   guard, depth count, and exit release as any other
   body. Capture modes, writeback, error spans, defer
   order, and the recursion limit are unchanged.
+- A synchronous body carrying `DEFER` or `USING`
+  compiles in the JIT and splices into a synchronous
+  caller instead of running the whole body on the
+  virtual machine: the deferred cleanup watermark
+  rebases into the inline locals, and a single cleanup
+  body splices at its run site instead of entering a
+  cleanup frame. Cleanup order on normal, return,
+  break, continue, and error paths, finalizer order,
+  error spans, exit status, and the recursion limit
+  are unchanged. A generator or asynchronous body
+  carrying `DEFER` keeps its suspended-frame cleanup
+  order on the virtual machine.
 
 ## 0.1.1
 

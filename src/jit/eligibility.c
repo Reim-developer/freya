@@ -908,6 +908,35 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
         need = 1;
         delta = 0;
         break;
+    case FREYA_OPCODE_DEFER_PUSH: {
+        /* A deferred cleanup registers on the shared defer
+           stack with its segment watermark rebased into the
+           general frame (inline.c), and runs at the matching
+           DEFER_RUN or on the frame error unwind. A
+           generator or asynchronous body keeps its cleanups
+           on the VM: its frame suspends with the records
+           packed against the saved stack, and the packed
+           form names no segment bound, so the general path
+           declines the body rather than guessing one. A
+           synchronous body a generator or task calls still
+           compiles; its cleanups run before it returns. */
+        uint16_t watermark = freya_jit_read_u16(chunk, offset + 1);
+        if (analyze->scalar_only || function->is_generator ||
+            function->is_async ||
+            watermark > function->max_locals) {
+            return 0;
+        }
+        need = 1;
+        delta = -1;
+        break;
+    }
+    case FREYA_OPCODE_DEFER_RUN:
+        if (analyze->scalar_only || function->is_generator ||
+            function->is_async ||
+            freya_jit_read_u16(chunk, offset + 1) == 0) {
+            return 0;
+        }
+        break;
     default:
         return 0;
     }
