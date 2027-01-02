@@ -9,73 +9,26 @@
 extern "C" {
 #endif
 
-/* Return conventions across the public headers. Each function
- * also documents its own contract; this table is the summary
- * embedders can rely on when reading a signature cold.
- *
- *   int, predicate      1 for true, 0 for false:
- *                       freya_type_equal, freya_check,
- *                       freya_diag_has_errors,
- *                       freya_source_is_clean,
- *                       freya_jit_analyze / freya_jit_eligible,
- *                       freya_jit_code_has_unwind, and the
- *                       freya_kind_is_* inline helpers.
- *   int, status         0 on success, nonzero on failure:
- *                       freya_load_program (1 program error,
- *                       2 entry file unreadable),
- *                       freya_load_program_source (1 only),
- *                       the freya_*_command tool entries
- *                       (1 program/formatting error, 2 usage
- *                       or file error), freya_vm_run_test
- *                       (1 on any failure), and the JIT
- *                       runtime helpers freya_jit_op_* (0, or
- *                       -1 with the failure already recorded).
- *                       freya_vm_run is the exception that
- *                       proves the rule: it returns the
- *                       process exit status, so a nonzero
- *                       value can be main's own integer result,
- *                       not only the 1 of a runtime error.
- *   pointer             NULL on failure, diagnostics appended
- *                       where a FreyaDiagList is taken:
- *                       freya_compile, freya_format_source.
- *                       freya_jit_compile returns NULL when
- *                       the function is ineligible or
- *                       executable memory is unavailable;
- *                       that is a fallback signal, not an
- *                       error, and carries no diagnostic.
- *   pointer, never NULL allocation failure is fatal (below):
- *                       freya_arena_new, freya_arena_alloc,
- *                       freya_arena_strdup / _strndup,
- *                       freya_vec_push, freya_vec_get (a
- *                       borrowed slot), and the FreyaValue
- *                       constructors in freya/value.h, which
- *                       return an owned value by value.
- *                       freya_type_name and
- *                       freya_type_mangled_name return the
- *                       caller's buffer.
- *   struct by value     best-effort result plus diagnostics:
- *                       freya_lex always produces a token
- *                       stream and freya_parse a possibly
- *                       partial program; the caller checks
- *                       freya_diag_has_errors before using
- *                       either.
- *   size_t / counts     plain measurements with no failure
- *                       channel: bytecode instruction length,
- *                       JIT maximum stack, GC and runtime
- *                       counters.
- *
- * Out of memory is fatal. The arena, the runtime heap, and
- * the compiler and VM buffers have no failure channel, so an
- * allocation failure -- or a size that overflows size_t
- * arithmetic, checked before allocating -- prints
- * "freya: error[E1008]: out of memory" to stderr and exits the process
- * with status 2, from every library. Embedders that must
- * survive allocation failure need to run Freya in a child
- * process; there is no recoverable-OOM mode. The exceptions
- * are the ones documented above: freya_jit_compile reports
- * unavailable executable memory as NULL (the VM runs the
- * function instead), and file-reading paths report an
- * unreadable file through their status return. */
+/* Return conventions across the internal headers; each function also
+   documents its own contract. Predicate int: 1 true, 0 false. Status
+   int: 0 success, nonzero failure (freya_load_program: 1 program
+   error, 2 entry file unreadable; tool command entries: 1 program or
+   formatting error, 2 usage or file error; JIT runtime helpers
+   freya_jit_op_*: 0, or -1 with the failure recorded). freya_vm_run
+   returns the process exit status, so nonzero can be main's own
+   result. Pointer: NULL on failure, diagnostics appended where a
+   FreyaDiagList is taken; freya_jit_compile NULL means ineligible or
+   no executable memory, a fallback signal with no diagnostic. Never-
+   NULL pointers (arena, vec, FreyaValue constructors): allocation
+   failure is fatal. Struct by value: best-effort result plus
+   diagnostics (freya_lex, freya_parse); check freya_diag_has_errors
+   before use. Counts carry no failure channel. Out of memory is fatal:
+   allocation failure, or a size overflowing size_t arithmetic, prints
+   "freya: error[E1008]: out of memory" to stderr and exits with status
+   2. There is no recoverable-OOM mode; embedders that must survive it
+   run Freya in a child process. Exceptions: freya_jit_compile reports
+   unavailable executable memory as NULL, and file-reading paths report
+   unreadable files through their status return. */
 
 /* Types. void is an ordinary type kind, not a special case. */
 typedef enum {

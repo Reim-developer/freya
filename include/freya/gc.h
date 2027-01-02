@@ -6,55 +6,27 @@
 
 #include "freya/value.h"
 
-/* Automatic cycle collection on top of reference counting.
- *
- * The collector is Bacon-Rajan trial deletion (Bacon & Rajan,
- * "Concurrent Cycle Collection in Reference Counted Systems", 2001),
- * specialized to Freya's heap: arrays are the only objects that can
- * participate in a reference cycle, because strings are leaves and
- * struct values are copied by value (a struct field can point back
- * to an array, but the struct storage itself is owned exclusively by
- * its containing value). Edges therefore run from an array through
- * its elements, descending into struct fields, to other arrays.
- *
- * When an array's reference count is decremented but does not reach
- * zero it becomes a possible root and is buffered. Collection trial-
- * deletes the subgraph reachable from the buffered roots: each gray
- * object's trial count starts at its reference count and is
- * decremented once per internal edge. A gray object whose trial
- * count stays above zero has a reference from outside the subgraph
- * (a variable, frame, temporary, or another live object) and it and
- * its descendants are live. Gray objects left at zero are reachable
- * only from each other and are collected.
- *
- * Because every owned reference contributes to the reference count,
- * temporaries alive mid-expression are external references and
- * survive collection. Acyclic objects are still freed immediately
- * when their count reaches zero, without waiting for collection.
- *
- * That accounting holds only while the heap graph matches the
- * counts: every heap slot must hold exactly the owned reference it
- * contributes. Collection can run synchronously inside a release,
- * so overwriting a heap slot must store the new value (or void)
- * before releasing the old one. Releasing first leaves a stale
- * edge that trial deletion subtracts a second time, collecting a
- * cycle that is still live through another reference.
- *
- * Dead storage may be pooled for reuse (see value.c). A pooled
- * array is never a possible root and carries no color or trial
- * state into its next life: the release path removes it from
- * the roots buffer before pooling, collected white arrays were
- * removed when the collector took its snapshot, and reuse
- * reinitializes every header field. No allocation runs inside a
- * collection, so pooled storage is never handed out while the
- * collector still walks the subgraph it came from.
- *
- * Collection runs automatically when the possible-roots buffer
- * reaches the root threshold (default 256), or after an
- * allocation interval while roots are pending (4096 allocations,
- * scaling with half the live heap so collection stays amortized
- * against large live collections), and once at program exit.
- * Single-threaded: no atomic counts, no concurrent collection. */
+/* Automatic cycle collection on top of reference counting: trial
+   deletion specialized to this heap. Arrays are the only objects that
+   can participate in a cycle (strings are leaves; struct storage is
+   owned exclusively by its containing value), so edges run from an
+   array through its elements, descending into struct fields, to other
+   arrays. An array whose count is decremented without reaching zero
+   becomes a possible root and is buffered. Collection trial-deletes
+   the subgraph reachable from buffered roots: a gray object whose
+   trial count stays above zero has an external reference and it and
+   its descendants are live; gray objects left at zero are collected.
+   Temporaries alive mid-expression are external references and
+   survive. Acyclic objects are freed immediately at count zero. Every
+   heap slot must hold exactly the owned reference it contributes:
+   collection can run inside a release, so overwriting a slot stores
+   the new value (or void) before releasing the old. Pooled dead
+   storage is never a possible root and carries no color or trial state
+   into reuse; no allocation runs inside a collection. Collection runs
+   when the roots buffer reaches its threshold (default 256), after an
+   allocation interval while roots are pending (4096 allocations,
+   scaling with half the live heap), and once at program exit. Single-
+   threaded: no atomic counts, no concurrent collection. */
 
 /* Suspended generator state layout, shared by the VM (which
    creates and resumes it) and the collector (which must

@@ -1,63 +1,28 @@
 #ifndef FREYA_H
 #define FREYA_H
 
-/* Public embedding API.
- *
- * A host program creates a VM, registers native functions,
- * loads Freya source, and calls Freya functions by name.
- * Every failure is a status value plus a message from
- * freya_embed_last_error; the embedding layer never exits the
- * process on a Freya error. The one exception is allocation
- * failure outside the memory cap, which is fatal exactly as in
- * the CLI.
- *
- * Sandbox: embedding is deny-by-default. A NULL config
- * grants no capability; every grant is named in the config
- * mask, and freya_embed_config_unrestricted is the explicit
- * grant-everything configuration. FreyaEmbedConfig carries
- * an explicit capability mask (file, environment, exit,
- * FFI, threads, stdin, network), an
- * instruction budget, and a memory cap. A capability the mask
- * omits makes the corresponding std operation a runtime error
- * at its call site. The instruction budget counts bytecode
- * instructions and disables the JIT for the run, so native
- * loops cannot bypass it. The memory cap bounds accounted live
- * heap bytes and likewise disables the JIT for the run, so
- * cap recovery unwinds on the bytecode VM; exceeding it
- * unwinds the call, releases its heap, and leaves the VM
- * usable for the next call. Budget
- * and capability failures are ordinary runtime errors.
- *
- * Threading: a VM is used from one thread at a time. Freya
- * threads spawned inside a program run on their own heaps;
- * see the guide. Distinct VMs on distinct threads are
- * independent.
- *
- * Values crossing the boundary are trees: void, integer, float,
- * boolean, string, array, map, struct, tuple, enum (including
- * Maybe and Result), set, range, and ptr. Constructors
- * allocate an owned tree; release it with
- * freya_embed_value_free. Arguments are borrowed for the
- * call, so the caller frees its own tree afterwards. Results
- * are owned by the caller and freed the same way. A native
- * callback receives borrowed arguments and transfers ownership
- * of its result tree to the VM.
- *
- * This header is the entire public C API. The
- * headers under include/freya/ in the source tree are internal
- * implementation headers, are not installed, and may change
- * without notice. Only the declarations below are supported
- * for embedders.
- *
- * Versioning: Freya follows semantic versioning. Before 1.0,
- * minor releases may break this API; patch releases do not.
- * From 1.0, breaking changes require a major release. The
- * FREYA_VERSION_* macros name the header version;
- * freya_embed_version reports the library version, and the
- * two must agree in major and minor for a supported pairing.
- * Struct layouts in this header are part of the API for the
- * release that defines them; new fields are added only in a
- * release that may break the API under the rule above. */
+/* Public embedding API: create a VM, register native functions, load
+   Freya source, call Freya functions by name. Failures are status
+   values plus freya_embed_last_error; the embedding layer never exits
+   on a Freya error (allocation failure outside the memory cap is
+   fatal, as in the CLI). Embedding is deny-by-default: a NULL config
+   grants no capability, each grant is named in the config mask (file,
+   environment, exit, FFI, threads, stdin, network), and
+   freya_embed_config_unrestricted grants everything explicitly. An
+   omitted capability makes the corresponding std operation a runtime
+   error. The instruction budget counts bytecode instructions and
+   disables the JIT; the memory cap bounds accounted live heap bytes,
+   also disables the JIT, and exceeding it unwinds the call and leaves
+   the VM usable. A VM is used from one thread at a time; distinct VMs
+   on distinct threads are independent. Boundary values are owned trees
+   released with freya_embed_value_free; arguments are borrowed for the
+   call, results are caller-owned, and a native callback transfers
+   ownership of its result tree. This header is the entire supported
+   public C API; include/freya/ headers are internal and may change
+   without notice. Before 1.0, minor releases may break this API and
+   patch releases do not; from 1.0, breaking changes require a major
+   release. FREYA_VERSION_* and freya_embed_version must agree in major
+   and minor. */
 
 #include <stddef.h>
 #include <stdint.h>

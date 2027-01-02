@@ -5,34 +5,21 @@
 
 #include "freya/core.h"
 
-/* The declared manifest a deps.frey file returns, and its
-   sandboxed analysis.
- *
- * A deps file imports only std::deps and declares the
- * package identity and its dependencies through the
- * declarator it is handed; analysis runs that declaration
- * in the embedding sandbox (capability mask granting
- * nothing, an instruction budget, and a memory cap),
- * exactly like build.frey, so the returned manifest is a
- * pure function of the deps file text. Every dependency
- * names its source kind explicitly -- path, git, or
- * registry -- and carries only the fields that kind
- * uses; the host validates that contract, so a manifest
- * assembled from literals is held to the same rules as
- * one declared through std/deps.
- *
- * Resolution is a separate phase: the package manager
- * resolves the declared dependencies transitively,
- * installs them into the FreyaPackages store (a consumer
- * path dependency stays in place), and writes freya.lock
- * with the exact resolved version, source, and tree hash
- * of each. The
- * lockfile is generated data, never edited: a build that
- * reads declared dependencies requires the lock to cover
- * every one of them.
- *
- * Ownership: every string is malloc-owned by the
- * manifest; release with freya_deps_manifest_free. */
+/* The declared manifest a deps.frey file returns, and its sandboxed
+   analysis. A deps file imports only std::deps and declares the
+   package identity and dependencies through the declarator it is
+   handed; analysis runs in the embedding sandbox (no capabilities, an
+   instruction budget, a memory cap), so the manifest is a pure
+   function of the deps file text. Every dependency names its source
+   kind explicitly (path, git, or registry) and carries only the fields
+   that kind uses; the host validates that contract for literal
+   manifests too. Resolution is a separate phase: the package manager
+   resolves transitively, installs into the FreyaPackages store (a
+   consumer path dependency stays in place), and writes freya.lock with
+   the exact version, source, and tree hash of each. A build reading
+   declared dependencies requires the lock to cover every one.
+   Ownership: every string is malloc-owned by the manifest; release
+   with freya_deps_manifest_free. */
 
 typedef enum {
     FREYA_DEPENDENCY_PATH,
