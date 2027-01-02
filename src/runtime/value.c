@@ -866,19 +866,19 @@ FreyaValue freya_value_tuple_array(size_t count, size_t length,
     return result;
 }
 
-FreyaValue freya_value_struct_array(
+void freya_value_struct_slab(
     const FreyaIrStructDecl *decl, size_t count,
-    size_t tail, size_t capacity,
-    FreyaValue **fields_out, FreyaValue **tail_out) {
+    size_t tail, FreyaValue *descriptors,
+    size_t descriptor_stride, FreyaValue **fields_out,
+    FreyaValue **tail_out) {
     size_t fields = decl->fields.count;
     FreyaValue *storage;
-    FreyaValue result;
     TupleSlab *slab;
     size_t i;
     *fields_out = NULL;
     *tail_out = NULL;
     if (count == 0) {
-        return freya_value_array(0);
+        return;
     }
     /* One slab for every structure's fields, with the
        fused payload tail past them, as in
@@ -886,19 +886,21 @@ FreyaValue freya_value_struct_array(
        at the structure count and each structure records
        its slot distance back to the header under
        FREYA_STRUCT_SLAB_TAG, so a structure that moves
-       out of the array keeps the slab alive through its
-       own release, tail included, and the last sibling
-       pools it. A retained copy is an ordinary
+       out of its container keeps the slab alive through
+       its own release, tail included, and the last
+       sibling pools it. A retained copy is an ordinary
        structure with private storage and its own fused
        tail, as the retain walk already builds. The
-       field and tail slots stay uninitialized for the
-       caller to fill before the array escapes, as in
-       the tuple slab. */
+       descriptors land in strided slots - array items,
+       or the value slots of a cloned map - and the
+       slab follows them, never the container
+       allocation. The field and tail slots stay
+       uninitialized for the caller to fill before any
+       descriptor escapes, as in the tuple slab. */
     storage = pool_alloc_slots(1 + count * fields + tail);
     slab = (TupleSlab *)storage;
     slab->refcount = count;
     slab->slots = 1 + count * fields + tail;
-    result = freya_value_array_with_capacity(count, capacity);
     for (i = 0; i < count; i++) {
         FreyaValue structure = freya_value_void();
         structure.kind = FREYA_TYPE_STRUCT;
@@ -907,13 +909,29 @@ FreyaValue freya_value_struct_array(
             (uint32_t)(1 + i * fields);
         structure.struct_decl = decl;
         structure.struct_fields = storage + 1 + i * fields;
-        result.array->items[i] = structure;
+        descriptors[i * descriptor_stride] = structure;
     }
     *fields_out = storage + 1;
     if (tail > 0) {
         *tail_out = storage + 1 + count * fields;
     }
     freya_gc_on_allocation();
+}
+
+FreyaValue freya_value_struct_array(
+    const FreyaIrStructDecl *decl, size_t count,
+    size_t tail, size_t capacity,
+    FreyaValue **fields_out, FreyaValue **tail_out) {
+    FreyaValue result;
+    *fields_out = NULL;
+    *tail_out = NULL;
+    if (count == 0) {
+        return freya_value_array(0);
+    }
+    result = freya_value_array_with_capacity(count, capacity);
+    freya_value_struct_slab(decl, count, tail,
+                            result.array->items, 1,
+                            fields_out, tail_out);
     return result;
 }
 

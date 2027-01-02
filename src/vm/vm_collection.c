@@ -980,7 +980,27 @@ static size_t retain_slots_with_tail(FreyaValue *slots,
    copy. The clone is named by nothing else until it
    returns, so a collection an allocating retain triggers
    cannot walk the copied slots, and the source keeps
-   every entry live until its retain lands.
+   every entry live until its retain lands. A map whose
+   values are structures of one declaration lands those
+   values on one fresh slab instead of a private field
+   allocation per value, as a structure array copy does:
+   two heap objects - the shell and the slab - however
+   many values the clone holds, every range or
+   nested-enumeration field fusing its payload slot into
+   the slab tail, the fields copied and retained entry
+   by entry at each value's own turn so the key-then-
+   value retain order is the order above. The slab is
+   new storage, never the source storage, so a write
+   through a value of the clone lands in the clone
+   alone;
+   the descriptors sit in the value slots and the slab
+   follows them, so growth, compaction, clear, and the
+   shared conversion move or release descriptors alone
+   and never repoint a field, and a value moved out by
+   remove or a replacing insert keeps the slab alive
+   through its own release. A mixed map, a single
+   value, and a count past the slab distance bound keep
+   the bulk retain.
 
    The clone is sized for one entry past the source count.
    A clone exists to absorb a mutation - the copy-on-write
@@ -1001,6 +1021,9 @@ static FreyaValue collection_clone_spine(const FreyaValue *collection) {
     FreyaValue *entries;
     size_t at = 0;
     size_t i;
+    const FreyaIrStructDecl *slab_decl = NULL;
+    size_t slab_fields = 0;
+    size_t slab_tail = 0;
     if (!dense &&
         collection_bucket_count(collection) <= count * 8) {
         /* The shell is a mutable heap object behind the
@@ -1009,6 +1032,55 @@ static FreyaValue collection_clone_spine(const FreyaValue *collection) {
         collection_compact((FreyaValue *)collection);
         used = count;
         dense = 1;
+    }
+    if (collection->kind == FREYA_TYPE_MAP && count >= 2) {
+        /* The structure slab prescan: the first live
+           value names the declaration, every live value
+           must carry it, and the tail counts the range
+           and nested-enumeration fields across every
+           value, as in the snapshot. */
+        const FreyaValue *prescan =
+            collection_entries(collection);
+        int uniform = 1;
+        for (i = 0; uniform && i < used; i++) {
+            const FreyaValue *value;
+            if (entry_is_tombstone(&prescan[i * stride])) {
+                continue;
+            }
+            value = &prescan[i * stride + 1];
+            if (value->kind != FREYA_TYPE_STRUCT ||
+                (slab_decl != NULL &&
+                 value->struct_decl != slab_decl)) {
+                uniform = 0;
+                break;
+            }
+            slab_decl = value->struct_decl;
+        }
+        if (!uniform || slab_decl == NULL) {
+            slab_decl = NULL;
+        } else {
+            slab_fields = slab_decl->fields.count;
+            if (slab_fields > 0 &&
+                count > (size_t)INT32_MAX / slab_fields) {
+                slab_decl = NULL;
+            } else {
+                for (i = 0; i < used; i++) {
+                    const FreyaValue *value;
+                    size_t j;
+                    if (entry_is_tombstone(
+                            &prescan[i * stride])) {
+                        continue;
+                    }
+                    value = &prescan[i * stride + 1];
+                    for (j = 0; j < slab_fields; j++) {
+                        if (freya_value_enum_tail_candidate(
+                                &value->struct_fields[j])) {
+                            slab_tail++;
+                        }
+                    }
+                }
+            }
+        }
     }
     clone = collection_new_sized(collection->kind, count + 1, 1);
     source = collection_entries(collection);
@@ -1035,7 +1107,41 @@ static FreyaValue collection_clone_spine(const FreyaValue *collection) {
         COLLECTION_INLINE_ENTRIES + at * stride;
     clone.array->items[COLLECTION_COUNT].integer_value =
         (int64_t)(((uint64_t)at << 32) | (uint32_t)at);
-    retain_slots_in_place(entries, at * stride);
+    if (slab_decl != NULL) {
+        FreyaValue *fields = NULL;
+        FreyaValue *tail_slots = NULL;
+        size_t fused = 0;
+        size_t dest = 0;
+        /* The descriptors overwrite the copied value
+           slots; the source fields copy across entry
+           by entry below, each key retaining first and
+           the value fields retaining at the value's
+           own turn, so the retain order is the bulk
+           order and no source field pointer is read
+           after its descriptor lands. */
+        freya_value_struct_slab(slab_decl, at, slab_tail,
+                                entries + 1, stride,
+                                &fields, &tail_slots);
+        for (i = 0; i < used; i++) {
+            if (entry_is_tombstone(&source[i * stride])) {
+                continue;
+            }
+            retain_slots_in_place(&entries[dest * stride],
+                                  1);
+            if (slab_fields > 0) {
+                memcpy(fields + dest * slab_fields,
+                       source[i * stride + 1].struct_fields,
+                       slab_fields * sizeof *fields);
+                fused = retain_slots_with_tail(
+                    fields + dest * slab_fields,
+                    slab_fields, tail_slots, slab_tail,
+                    fused);
+            }
+            dest++;
+        }
+    } else {
+        retain_slots_in_place(entries, at * stride);
+    }
     if (dense &&
         collection_bucket_count(collection) ==
             collection_bucket_count(&clone)) {
