@@ -4,41 +4,28 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Child processes behind std/process Command. The spec fields
-   are borrowed for the spawn call; argv[0] is the program,
-   resolved against the effective PATH (inherited unless
-   env_clear, with env_remove dropped and env "NAME=value"
-   overrides applied, last winning). stdin_piped feeds
-   stdin_data and closes it; otherwise stdin is the null
-   device. capture pipes stdout and stderr (each bounded at
-   64 MiB); without it they are inherited. cwd "" keeps the
-   current directory. A spawned child is a small integer
-   handle into a process table, like TCP sockets; wait
-   consumes it exactly once and fills the output (malloc'd,
-   freya_command_output_free releases it), killing the child
-   when timeout_ms (0 = no deadline) passes and reporting
-   timed_out. status is the exit code, or -1 when signal
-   names the terminating signal (POSIX) or the wait timed
-   out. Spawn and wait return 0 with a malloc'd message in
-   the error field on failure.
-
-   interactive (spawn_piped) keeps all three pipes open
-   instead: stdin_data is ignored, the caller feeds stdin
-   with freya_command_write_stdin, drains stdout and stderr
-   incrementally with freya_command_read_pipe, and closes
-   stdin with freya_command_close_stdin; wait then closes
-   stdin if still open and collects whatever output remains
-   unread. Pipe reads and writes take an explicit positive
-   timeout and never block past it: a read reports timed_out
-   with no data, a write reports the bytes it managed. Read
-   data is raw bytes and may split a multi-byte UTF-8
-   sequence; the wait output of an interactive child is raw
-   for the same reason (interactive in the output), while a
-   captured child's output is validated UTF-8 by callers.
-   Unread buffered output is bounded at 64 MiB per stream.
-   Pipe operations on one child are not concurrent: a second
-   one while another runs, or any after wait begins, is an
-   error, never a crash. */
+/* Child processes behind std/process Command. Spec fields are borrowed
+   for the spawn call; argv[0] resolves against the effective PATH
+   (inherited unless env_clear, with env_remove dropped and env
+   overrides applied, last winning). stdin_piped feeds stdin_data and
+   closes it; otherwise stdin is the null device. capture pipes stdout
+   and stderr (each bounded at 64 MiB); without it they are inherited.
+   cwd "" keeps the current directory. A spawned child is an integer
+   handle into a process table; wait consumes it exactly once and fills
+   the output (freya_command_output_free releases it), killing the
+   child when timeout_ms (0 = no deadline) passes and reporting
+   timed_out. status is the exit code, or -1 when signal names the
+   terminating signal or the wait timed out. Spawn and wait return 0
+   with a malloc'd message in the error field on failure. Interactive
+   spawn_piped keeps all three pipes open: stdin_data is ignored, the
+   caller writes stdin, drains stdout and stderr incrementally, and
+   closes stdin; wait closes stdin if open and collects unread output.
+   Pipe reads and writes take an explicit positive timeout and never
+   block past it. Pipe data is raw bytes and may split a UTF-8
+   sequence; captured output is validated UTF-8 by callers. Unread
+   buffered output is bounded at 64 MiB per stream. Pipe operations on
+   one child are not concurrent; a second while one runs, or any after
+   wait begins, is an error. */
 typedef struct {
     const char *const *argv;
     size_t argc;

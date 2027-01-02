@@ -3,60 +3,19 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Structured COMMENT blocks before a declaration: a
- * top-level declaration, or a member declaration (a
- * structure or class field, a class, trait, or implement
- * method, a property, a constructor, or an enumeration
- * variant).
- *
- *   COMMENT
- *       DESCRIPTION
- *       Adds two integers.
- *         END DESCRIPTION
- *
- *       EXAMPLE
- *       print(add(2, 3))
- *         END EXAMPLE
- *
- *       OUTPUT
- *       5
- *         END OUTPUT
- *
- *       RETURNS
- *       The sum.
- *         END RETURNS
- *   END COMMENT
- *   PRIVATE FUNCTION add(...) ...
- *
- * The lexer delivers the whole block as one token; this
- * file splits and validates the sections. DESCRIPTION,
- * EXAMPLE, OUTPUT, and RETURNS are each optional, at most
- * once, and closed by END <section>. The EXAMPLE section
- * holds statements: they are parsed into a synthetic
- * is_comment_example function in the same module, so the
- * checker syntax- and type-checks them in module scope.
- * OUTPUT requires EXAMPLE: with it, the example is a test
- * the example runner executes, comparing stdout exactly
- * with the OUTPUT text, each line terminated by a newline,
- * blank lines included. The long section form states the
- * other exact ending in full:
- *
- *       OUTPUT WITHOUT TRAILING NEWLINE
- *       5
- *         END OUTPUT WITHOUT TRAILING NEWLINE
- *
- * compares stdout exactly with the section lines joined
- * by newlines and no final newline, so output that does
- * not end in a newline is expressible exactly. Section
- * content loses the section header's indent, the block
- * indent a member COMMENT carries, so OUTPUT text is the
- * stdout itself; whitespace past the block indent is
- * data. The two
- * OUTPUT forms are one section: writing both is a
- * duplicate-section error, and the END line must spell
- * the form the header spelled. Without OUTPUT the example
- * is never executed. A block that does not precede a
- * declaration is a plain error. */
+/* Structured COMMENT blocks before a top-level or member declaration.
+   The lexer delivers the block as one token; this file splits and
+   validates the DESCRIPTION, EXAMPLE, OUTPUT, and RETURNS sections
+   (each optional, at most once, closed by END <section>). EXAMPLE
+   statements are parsed into a synthetic is_comment_example function
+   in the same module and checked in module scope. With OUTPUT, the
+   example runs as a test comparing stdout exactly (each line newline-
+   terminated, blank lines included); OUTPUT WITHOUT TRAILING NEWLINE
+   compares with no final newline. The two OUTPUT forms are one
+   section: both together, or an END line spelling the other form, is a
+   duplicate-section error. Section content loses the block indent;
+   further whitespace is data. Without OUTPUT the example is never
+   executed. A block not preceding a declaration is a plain error. */
 
 static const char *const SECTION_NAMES[] = {
     "DESCRIPTION", "EXAMPLE", "OUTPUT", "RETURNS",

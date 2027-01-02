@@ -5,20 +5,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Type syntax: named, generic, function, tuple, and builtin
-   types, plus type argument and trait reference parsing.
-
-   Every parse below also reports the depth of the type tree
-   it built (a leaf is 1) through depth_out. The invariant is
-   parser->depth at entry + tree depth <= FREYA_MAX_EXPR_DEPTH
-   + 1: recursive forms parse children at depth + 1, so their
-   own node fits exactly, and the entry check refuses descent
-   past the limit before the stack accumulates. Array
-   suffixes are the one iterative form that grows the tree,
-   so they check the invariant explicitly per suffix; without
-   that, integer followed by 20000 [] built a 20000-deep type
-   iteratively and the recursive checker
-   type walks overflowed the stack on it. */
+/* Type syntax: named, generic, function, tuple, and builtin types,
+   plus type argument and trait reference parsing. Every parse reports
+   the type tree depth (a leaf is 1) through depth_out, maintaining
+   parser->depth at entry + tree depth <= FREYA_MAX_EXPR_DEPTH + 1:
+   recursive forms parse children at depth + 1 and the entry check
+   refuses descent past the limit. Array suffixes grow the tree
+   iteratively, so they check the invariant per suffix. */
 static FreyaType *parse_type_depth(Parser *parser, int *depth_out);
 static FreyaType *parse_type_depth_of(Parser *parser, int *depth_out,
                                       int allow_of);

@@ -9,44 +9,22 @@
 #include "freya/gc.h"
 #include "freya/support.h"
 
-/* Async child processes: output_async, status_async,
- * spawn_async, spawn_piped_async, wait_async,
- * write_stdin_async, and the read pipe forms on the libuv
- * reactor (vm_reactor_process.c owns uv_spawn, uv_pipe,
- * capture buffers, and exit state; this file owns the
- * primitive futures and the Result semantics).
- *
- * The operation is a primitive future; its first poll
- * starts it, exactly as async TCP does, so calling an
- * async form never spawns before it is awaited or spawned
- * as a task. A command form spawns and then waits on the
- * same operation; a spawn form completes with the running
- * child handle; a wait, read, or write form starts one
- * operation on a child an async spawn returned. The
- * synchronous Result contract is unchanged: the same
- * Output and PipeRead values, the same error text, the
- * same deadlines, built through the shared conversion in
- * vm_process.c.
- *
- * Cancellation is delivered by the scheduler poll, never
- * inside a libuv callback, and a readiness callback racing
- * cancellation only enqueues the future, so exactly one of
- * completion and cancellation wins. Cancelling a wait,
- * read, or write leaves the child running and usable, as
- * cancelling a TCP read leaves the stream usable;
- * cancelling a command form kills and discards its child,
- * because nobody else can collect it, and the future fails
- * cancelled at once while the exit callback reaps the
- * child in the background. A write chunk still in flight
- * at cancellation or at its deadline keeps delivering
- * under libuv ownership and is not recalled, so the
- * unconfirmed remainder must not be rewritten.
- *
- * The state is tracked by the operation itself: VM destroy
- * detaches it through the operation detach callback while
- * the heap is whole, and teardown is exactly once on
- * completion, cancellation, or detach.
- */
+/* Async child processes (output_async, status_async, spawn_async,
+   spawn_piped_async, wait_async, write_stdin_async, and the read pipe
+   forms) on the libuv reactor: vm_reactor_process.c owns uv_spawn,
+   uv_pipe, capture buffers, and exit state; this file owns the
+   primitive futures and Result semantics. The first poll starts the
+   operation, so calling an async form never spawns before it is
+   awaited or spawned as a task. The synchronous Result contract is
+   unchanged, built through the shared conversion in vm_process.c.
+   Cancellation is delivered by the scheduler poll, never inside a
+   libuv callback, so exactly one of completion and cancellation wins.
+   Cancelling a wait, read, or write leaves the child running and
+   usable; cancelling a command form kills and discards its child and
+   fails cancelled at once while the exit callback reaps it. A write
+   chunk in flight at cancellation or deadline keeps delivering under
+   libuv ownership and must not be rewritten. VM destroy detaches the
+   state while the heap is whole; teardown is exactly once. */
 
 enum {
     SLOT_PRIMITIVE = FREYA_FUT_SLOT_PRIMITIVE,

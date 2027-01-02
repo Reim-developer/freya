@@ -4,24 +4,13 @@
 #include "freya/support.h"
 
 /* Transport internals shared by the socket and HTTP engine in
-   src/net/. No Freya value crosses this boundary: the VM
-   dispatch in src/vm/vm_net.c and src/vm/vm_http.c converts
-   values at the edge through the public support API in
-   include/freya/support.h. The
-   engine is split by responsibility:
- *
- *   net.c          socket table, TCP handle API, raw
- *                  send/recv helpers
- *   net_resolve.c  c-ares name resolution and connect
- *                  for the TCP handle API
- *   http.c         API-shape validation and request
- *                  execution (see http_internal.h)
- *   http_curl.c    libcurl transfer handling: redirects,
- *                  cookies, proxy authentication, content
- *                  encoding, and URL parsing
- *   tls_server.c   TLS server over mbedTLS (std/tls)
- *   crypto.c       SHA-256 and HMAC through mbedTLS
- */
+   src/net/. No Freya value crosses this boundary: VM dispatch converts
+   values at the edge through include/freya/support.h. net.c: socket
+   table, TCP handle API, raw send/recv helpers. net_resolve.c: c-ares
+   name resolution and connect. http.c: API-shape validation and
+   request execution. http_curl.c: libcurl transfer handling.
+   tls_server.c: TLS server over mbedTLS. crypto.c: SHA-256 and HMAC
+   through mbedTLS. */
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN

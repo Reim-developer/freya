@@ -7,51 +7,23 @@
 extern "C" {
 #endif
 
-/* FreyaPackages: the per-user package store.
- *
- * Installed packages live outside every project tree at
- * <store>/<name>@<version>/, read-only, so several versions
- * of one package coexist and no project carries a vendor
- * copy. The store root is $FREYA_PACKAGES when that variable
- * is set and non-empty; otherwise it is the per-user data
- * location for the platform:
- *
- *   Linux    $XDG_DATA_HOME/FreyaPackages, or
- *            $HOME/.local/share/FreyaPackages
- *   macOS    $HOME/Library/Application Support/FreyaPackages
- *   Windows  %LOCALAPPDATA%\FreyaPackages
- *
- * A dependency is reachable only when the importing
- * package's deps.frey declares it and the consumer
- * project's freya.lock pins its version, source, and hash.
- * Loading a store entry verifies its tree hash against
- * the lock before any file in it is read (the loader and
- * the declared-graph build both check), so a tampered
- * store entry is a hash-mismatch error, never code that
- * loads or runs. A symlink inside a package must stay
- * inside the package: an absolute target, or a relative
- * target that climbs out of the package directory, is
- * refused at install and again at load, because the
- * tree hash records a link by its target spelling and
- * would otherwise pin the spelling while the loader
- * executed mutable content outside the locked tree.
- * A contained relative symlink (mod.frey -> implement.frey,
- * sub/mod.frey -> ../implement.frey) is ordinary content.
- * The store is never scanned by name: an undeclared import
- * is an error even when the store already holds the
- * package. Path dependencies declared by the consumer
- * project itself stay in place for local development and
- * carry "-" as their lock hash; every other dependency
- * (git, registry, and transitive path dependencies) is
- * installed into the store and hash-pinned.
- *
- * freya.lock is generated, tab-separated, one line per
- * resolved package:
- *
- *   name <TAB> version <TAB> source <TAB> sha256:<hex>
- *
- * The hash is the canonical tree hash of the installed
- * package directory (see freya_package_tree_hash). */
+/* FreyaPackages: the per-user package store. Installed packages live
+   outside project trees at <store>/<name>@<version>/, read-only, so
+   versions coexist. The store root is $FREYA_PACKAGES when set and
+   non-empty, else $XDG_DATA_HOME/FreyaPackages or
+   $HOME/.local/share/FreyaPackages on Linux, $HOME/Library/Application
+   Support/FreyaPackages on macOS, and %LOCALAPPDATA%\FreyaPackages on
+   Windows. A dependency is reachable only when the importing package
+   declares it and the consumer freya.lock pins its version, source,
+   and hash; loading verifies the tree hash before any file is read. A
+   symlink inside a package must stay inside it: absolute targets and
+   relative targets climbing out are refused at install and load;
+   contained relative links are ordinary content. The store is never
+   scanned by name. Consumer path dependencies stay in place and carry
+   "-" as their lock hash; every other dependency is installed into the
+   store and hash-pinned. freya.lock is generated and tab-separated,
+   one line per package: name, version, source, sha256:<hex> tree hash
+   (see freya_package_tree_hash). */
 
 typedef struct {
     char *name;

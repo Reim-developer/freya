@@ -6,19 +6,15 @@
 
 #include "core/name_index.h"
 
-/* Compiler internals shared by the translation units that split
-   the AST-to-bytecode compiler by responsibility:
-     compiler.c         emission, locals/scopes, functions, program
-     compiler_expr.c    expressions and calls
-     compiler_pattern.c patterns and match arms
-     compiler_stmt.c    statements and assignment paths
-     compiler_move.c    last-use move elision analysis
-     compiler_promotion.c reference pattern promotion scan
-     compiler_borrow.c  borrowed pattern binding and
-                        immutable value alias local scan
-     compiler_reflect.c controlled-reflection registry snapshot
-   Cross-unit functions carry a freya_compiler_ prefix so no
-   generic names leak into the static library symbol table. */
+/* Compiler internals shared by the AST-to-bytecode compiler units:
+   compiler.c (emission, locals and scopes, functions, program),
+   compiler_expr.c (expressions and calls), compiler_pattern.c
+   (patterns and match arms), compiler_stmt.c (statements and
+   assignment paths), compiler_move.c (move elision),
+   compiler_promotion.c (reference pattern promotion),
+   compiler_borrow.c (borrowed pattern bindings), and
+   compiler_reflect.c (reflection snapshot). Cross-unit functions carry
+   a freya_compiler_ prefix. */
 
 /* One step of a place path from a root local. Kinds match the
    path opcode encoding: 0 field/tuple, 1 array index, 2 enum

@@ -5,22 +5,13 @@
 
 #include "curl/curl.h"
 
-/* Shared internals of the libcurl wrapper, split by
- * responsibility so no file owns the whole client:
- *
- *   http_curl.c   policy mapping: URL and proxy
- *                 validation, trust roots, transfer
- *                 prepare, the synchronous drive, and
- *                 finish (error mapping and result
- *                 shape).
- *   http_multi.c  the multi handle and transfer
- *                 lifecycle: socket and timer callback
- *                 forwarding, add and remove, deadline
- *                 expiry, and transfer free.
- *
- * This header is the only place the transfer layout is
- * named; http_internal.h keeps both handles opaque to
- * the reactor. */
+/* Shared internals of the libcurl wrapper: http_curl.c owns policy
+   mapping (URL and proxy validation, trust roots, transfer prepare,
+   the synchronous drive, finish) and http_multi.c owns the multi
+   handle and transfer lifecycle (socket and timer callback forwarding,
+   add and remove, deadline expiry, transfer free). This header is the
+   only place the transfer layout is named; http_internal.h keeps both
+   handles opaque to the reactor. */
 
 typedef struct {
     char *blob; /* malloc'd PEM, or NULL */

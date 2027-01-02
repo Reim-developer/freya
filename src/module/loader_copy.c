@@ -1,17 +1,12 @@
 #include "module/loader_internal.h"
 
-/* Deep copy of a pristine parsed program, for the module
-   cache: the cached parse is never mutated by a load, so
-   every load copies it into its own arena and rewriting
-   and checking mutate the copy.
-   Strings are interned into the destination arena, never
-   shared with the source arena, whose lifetime the copy
-   must not depend on. Checker-filled fields of a pristine
-   parse are empty; the copy keeps them empty rather than
-   sharing a node another phase filled, so a copy is
-   indistinguishable from a fresh parse of the same text.
-   Adding an AST field with a pointer in it means copying
-   it here; the walks in ast.h name the other places. */
+/* Deep copy of a pristine parsed program for the module cache: the
+   cached parse is never mutated by a load, so every load copies it
+   into its own arena and rewriting and checking mutate the copy.
+   Strings are interned into the destination arena, never shared with
+   the source. Checker-filled fields stay empty, so a copy is
+   indistinguishable from a fresh parse of the same text. Adding an AST
+   field with a pointer means copying it here. */
 
 typedef void (*CopyElem)(FreyaArena *arena, void *dst,
                          const void *src);

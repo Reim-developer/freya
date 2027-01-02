@@ -16,22 +16,17 @@
 #include <unistd.h>
 #endif
 
-/* Dependency resolution: deps.frey manifests are analyzed in
-   the sandbox, versions resolve transitively to the highest
-   version satisfying every constraint, and each package is
-   installed read-only into the FreyaPackages store at
-   <store>/<name>@<version>/, outside the project tree, so
-   versions coexist and no vendor copy is created. The one
-   exception is a path dependency the consumer project
-   itself declares: it stays in place for local development.
-   freya.lock records the exact version, source, and tree
-   hash of each resolved package; a git dependency with a
-   subdir installs only that directory of the clone and
-   locks it as git:<url>@<rev>#subdir=<dir>. Git
-   dependencies clone with the system git into a staging
-   directory inside the store, removed after install;
-   directory copying and removal are the native walks in
-   pkg_fs.c. */
+/* Dependency resolution: deps.frey manifests are analyzed in the
+   sandbox, versions resolve transitively to the highest version
+   satisfying every constraint, and each package installs read-only
+   into the FreyaPackages store at <store>/<name>@<version>/. A path
+   dependency the consumer project declares stays in place. freya.lock
+   records the exact version, source, and tree hash of each resolved
+   package; a git dependency with a subdir installs only that directory
+   and locks as git:<url>@<rev>#subdir=<dir>. Git dependencies clone
+   with the system git into a staging directory inside the store,
+   removed after install; directory copying and removal are the native
+   walks in pkg_fs.c. */
 
 typedef struct {
     char name[128];

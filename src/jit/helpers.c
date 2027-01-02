@@ -5,28 +5,19 @@
 
 #include "vm/internal.h"
 
-/* Runtime helpers for general-path native code.
- *
- * Native code synchronizes the VM stack count to locals plus the
- * proven operand depth before calling a helper, so the shared VM
- * opcode handlers see exactly the operand stack native code built.
- * Operands arrive baked into the native code as packed immediates;
- * no helper re-reads or re-dispatches bytecode.
- *
- * Ownership contract: a handler consumes its operands exactly once
- * and pushes its result (void on a recorded error). Helpers are
- * also the native code finalizer safepoints: queued generator or
- * future drop cleanups drain before a helper observes the program
- * and after it runs, matching the VM drain between instructions.
- * Inline native stores and releases can queue a finalizer, so the
- * next helper drains it before a call, method, builtin, return,
- * yield, or await can observe state the cleanup changes. Call-like
- * handlers may leave nested VM frames on the stack when a callee
- * fails; every slot below the stack count is then still an owned
- * value exactly once, so the frame wrapper can release the whole
- * buffer contents on failure without double release. Helpers
- * restore the frame fields (slots may have moved when the stack
- * grew, sp is the exact owned top) on both paths. */
+/* Runtime helpers for general-path native code. Native code
+   synchronizes the VM stack count to locals plus the proven operand
+   depth before a helper call, so the shared VM opcode handlers see
+   exactly the operand stack native code built; operands arrive as
+   packed immediates and no helper re-reads bytecode. A handler
+   consumes its operands exactly once and pushes its result (void on a
+   recorded error). Helpers are finalizer safepoints: queued generator
+   and future drop cleanups drain before and after a helper runs,
+   matching the VM drain between instructions. Call-like handlers may
+   leave nested VM frames on failure; every slot below the stack count
+   is then owned exactly once, so the wrapper can release the buffer
+   without double release. Helpers restore the frame fields (slots may
+   have moved; sp is the exact owned top) on both paths. */
 
 /* The layout constants below are baked into x86-64 and ARM64
    native code; on VM-only architectures (armv7, riscv64, ...)

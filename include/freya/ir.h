@@ -5,45 +5,24 @@
 #include "freya/ast.h"
 
 /* Typed intermediate representation: the single lowering target
-   between the checked, monomorphized AST and bytecode.
-   The bytecode compiler (and through it the JIT) consumes IR;
-   the compiler never reads the checked AST directly.
-
-   IR is a resolved tree, not a second syntax. Every node
-   carries the type the checker assigned, every call carries
-   its resolved callee (function name, std_id, core_method, or
-   trait dispatch), every enum variant and pattern carries its
-   variant index, and module qualifiers are gone: names are
-   the internal qualified names the loader produced. Imports
-   and use bindings do not exist here; they were resolved
-   before lowering.
-
-   Invariants (checked by freya_ir_verify):
-   - Every expression carries a non-NULL checked type,
-     except a callee name node, which carries resolution
-     instead of a value type.
-   - module_alias is NULL everywhere except a builtin::
-     primitive call, where it is the literal "builtin".
-   - An enum variant node has variant_index set.
-   - A function has a body unless it is extern, host, or a
-     trait method signature; host and extern are exclusive,
-     host indices are unique, and a variadic parameter is last.
-   - Type nodes carry the operands their kind requires; the
-     error kind remains only as a generic placeholder.
-   - Every declaration family is walked: structs, enums,
-     aliases, implement_blocks, traits, bounds, captures, and bindings.
-   - Parallel vectors stay parallel (interpolation parts,
-     argument names, variadic packs), a dynamic conversion carries
-     a non-empty vtable, and operator, std, and core method
-     ids are in range. Name patterns are resolved.
-
-   Node kinds and operator/primitive/method ids are shared
-   with the AST enums (FreyaExprKind, FreyaStmtKind,
-   FreyaPatternKind, FreyaOp, FreyaStdFn, FreyaCoreMethod):
-   the IR fixes the resolution of each node, not a new set of
-   operations, so one kind table serves both trees and the
-   lowering is a field-by-field transcription that cannot
-   invent semantics. */
+   between the checked, monomorphized AST and bytecode. The bytecode
+   compiler (and through it the JIT) consumes IR and never reads the
+   checked AST directly. IR is a resolved tree: every node carries its
+   checked type, every call its resolved callee, every enum variant and
+   pattern its variant index, and names are the internal qualified
+   names; imports and use bindings do not exist here. Invariants
+   checked by freya_ir_verify: every expression carries a non-NULL
+   checked type except a callee name node; module_alias is NULL except
+   a builtin:: primitive call (the literal "builtin"); variant nodes
+   have variant_index set; a function has a body unless extern, host,
+   or a trait method signature, host and extern are exclusive, host
+   indices are unique, and a variadic parameter is last; type nodes
+   carry the operands their kind requires and the error kind remains
+   only as a generic placeholder; every declaration family is walked;
+   parallel vectors stay parallel, a dynamic conversion carries a non-
+   empty vtable, operator/std/core-method ids are in range, and name
+   patterns are resolved. Node kinds and ids are shared with the AST
+   enums. */
 
 typedef struct FreyaIrType {
     FreyaTypeKind kind;

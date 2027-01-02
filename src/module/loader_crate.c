@@ -3,45 +3,18 @@
 
 #include "freya/package_store.h"
 
-/* Crate-qualified module resolution through the module tree
-   declared in build.frey.
-
-       FROM core::net IMPORT http
-       FROM hippo IMPORT hippo
-       FROM core::net::http IMPORT status
-
-   The tree is declared explicitly in build.frey, beside the
-   targets that import it:
-
-       b.crate("core", root: "lib/core.frey")
-       b.public_module("core::net",
-           files: ["lib/core/net/tcp.frey",
-                   "lib/core/net/http.frey"])
-       b.module("core::helper",
-           files: ["lib/core/helper.frey"])
-
-   Every node names its files directly; there is no lib.frey
-   convention and no directory guessing. Several files form
-   one module: their declarations merge and private names
-   are module-private across the files. A file no
-   declaration names is not part of any crate, however it is
-   laid out on disk, and mod.frey is a module only when a
-   declaration names it as a crate root file. A public_module
-   is importable from outside its crate; a module is
-   importable only from inside it. The loader discovers the
-   nearest build.frey at or above the importing file, so a
-   installed package carrying its own build.frey resolves its
-   imports against its own tree, and moving a module file is
-   one build.frey edit, never an import rewrite. std is the
-   one builtin crate: FROM std IMPORT strings resolves
-   against the standard library locations.
-
-   The loader reads the tree without executing the build
-   file: declarations are the b.crate, b.public_module, and
-   b.module calls in targets(), and their arguments must be
-   string literals. Build analysis executes the same calls
-   in the sandbox and validates the same tree, so the two
-   readings cannot disagree about a literal declaration. */
+/* Crate-qualified module resolution through the module tree declared
+   in build.frey (b.crate, b.public_module, b.module). Every node names
+   its files directly; there is no directory guessing, and a file no
+   declaration names is not part of any crate. Several files form one
+   module: declarations merge and private names are module-private
+   across the files. A public_module is importable from outside its
+   crate; a module only from inside. The loader discovers the nearest
+   build.frey at or above the importing file, so an installed package
+   resolves imports against its own tree. std is the one builtin crate.
+   The loader reads the tree without executing the build file:
+   declaration arguments must be string literals, and build analysis
+   validates the same tree in the sandbox. */
 
 static void graph_diag(Loader *loader, const char *build_path,
                        FreyaSpan span, const char *message) {

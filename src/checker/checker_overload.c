@@ -1,30 +1,17 @@
 #include "checker/internal.h"
 
-/* Explicit function overloading.
- *
- * A set is every free function sharing one qualified name, or
- * every inherent method sharing one receiver type, name, and
- * static/instance category, where at least one member carries
- * the overload marker. Validation runs after the ordinary
- * signature phases and before bodies are checked: it reports
- * the set rules (at least two members, every member marked,
- * one visibility, one module, pairwise distinct parameter
- * types, and the excluded generic/default/variadic/
- * constructor/trait/extern forms) and then rewrites each
- * member name to its internal mangled name, the source name
- * plus the parameter types. Call checking resolves a call to
- * one member and rewrites the call to that member's mangled
- * name, so the compiler, monomorphizer, JIT
- * need no overload logic of their own and resolve identically
- * by construction.
- *
- * Resolution is exact: an argument applies only to a parameter
- * of the same type. A concrete value does not make a SHARED
- * DYNAMIC Trait member viable; the caller writes the explicit
- * AS conversion and the resulting trait object matches exactly.
- * Candidates that neither dominate nor are dominated are an
- * ambiguous call listing the candidates. There is no numeric
- * conversion and the return type never selects a member. */
+/* Explicit function overloading. A set is the free functions sharing
+   one qualified name, or the inherent methods sharing receiver type,
+   name, and static/instance category, with at least one overload
+   marker. Validation runs after the signature phases and before body
+   checking: at least two members, all marked, one visibility and
+   module, pairwise distinct parameter types, and no generic, default,
+   variadic, constructor, trait, or extern forms. Members are then
+   renamed to mangled names (source name plus parameter types) and
+   calls rewritten to the resolved member, so later phases need no
+   overload logic. Resolution is exact-type only: no numeric
+   conversion, no implicit SHARED DYNAMIC boxing, and the return type
+   never selects; incomparable candidates are an ambiguous-call error. */
 
 const char *freya_checker_function_display_name(
     const FreyaFunction *function) {

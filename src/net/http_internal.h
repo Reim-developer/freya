@@ -5,35 +5,21 @@
 
 #include <stdint.h>
 
-/* Shared internals of the HTTP/HTTPS client. libcurl
- * provides HTTP transfer semantics.
- *
- *   http_curl.c  the wrapper: it maps the std/https API and
- *                its explicit policy (redirect budget and
- *                downgrade rule, proxy choice, cookie jar
- *                opt-in, accepted content codings, CA
- *                policy, timeouts) to libcurl options, and
- *                libcurl results and errors back to the API
- *                shape. Redirect following, cookies, proxy
- *                authentication and NO_PROXY matching,
- *                content-encoding decoding, and URL parsing
- *                are libcurl's; there is no Freya-side
- *                implementation of any of them. A prepared
- *                transfer is driven either synchronously on
- *                its own multi handle or asynchronously on a
- *                caller-owned multi handle through the
- *                socket and timer callbacks below, so no
- *                curl type reaches the reactor.
- *   http.c       API-shape validation (method, headers,
- *                argument ranges), the legacy get surface,
- *                and request execution into the wrapper.
- *
- * Policy is explicit, never ambient: redirects are followed
- * only up to the caller's budget, a proxy is used only when
- * the caller names one or opts into the environment, proxy
- * credentials come only from the explicit username and
- * password fields, and certificate verification is always
- * required with no insecure mode. */
+/* Shared internals of the HTTP/HTTPS client; libcurl provides HTTP
+   transfer semantics. http_curl.c maps the std/https API and its
+   explicit policy (redirect budget and downgrade rule, proxy choice,
+   cookie jar opt-in, accepted content codings, CA policy, timeouts) to
+   libcurl options and results back to the API shape. Redirect
+   following, cookies, proxy authentication and NO_PROXY matching,
+   content-encoding decoding, and URL parsing are libcurl's. A prepared
+   transfer drives synchronously on its own multi handle or
+   asynchronously on a caller-owned multi handle through the socket and
+   timer callbacks, so no curl type reaches the reactor. http.c does
+   API-shape validation, the legacy get surface, and request execution
+   into the wrapper. Policy is explicit: redirects only up to the
+   caller budget, a proxy only when named or environment opt-in is
+   given, proxy credentials only from the explicit fields, and
+   certificate verification always required. */
 
 #define FREYA_HTTP_RESPONSE_LIMIT (64u * 1024u * 1024u)
 #define FREYA_HTTP_REQUEST_LIMIT (64u * 1024u * 1024u)

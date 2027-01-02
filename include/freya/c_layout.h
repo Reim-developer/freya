@@ -4,24 +4,17 @@
 #include "freya/ast.h"
 #include "freya/ir.h"
 
-/* Declared layout of a structure carrying a REPRESENTATION
-   annotation. C follows C rules: each field aligned to its
-   natural alignment, fields in declaration order, size
-   rounded to the strictest field alignment. PACKED places
-   fields sequentially with alignment 1 and no padding.
-   TRANSPARENT has exactly one field and shares that field's
-   size and alignment. A nested structure field uses its own
-   declared layout, so a PACKED structure inside a C structure
-   keeps its packed bytes at an offset aligned to 1, and a C
-   structure inside a PACKED structure keeps its internal
-   padding at a sequential offset. Only scalar, pointer, and
-   nested represented structure fields have a layout; the
-   checker rejects the rest at a FOREIGN boundary.
- *
- * The checker computes layout over AST declarations and the
-   VM over monomorphized IR declarations; the field shapes
-   are identical, so one macro generates both walks instead
-   of copying the algorithm. */
+/* Declared layout of a structure carrying a REPRESENTATION annotation.
+   C: fields in declaration order, each aligned to its natural
+   alignment, size rounded to the strictest field alignment. PACKED:
+   fields sequentially, alignment 1, no padding. TRANSPARENT: exactly
+   one field, sharing its size and alignment. A nested structure field
+   uses its own declared layout in either direction. Only scalar,
+   pointer, and nested represented structure fields have a layout; the
+   checker rejects the rest at a FOREIGN boundary. The checker computes
+   layout over AST declarations and the VM over monomorphized IR
+   declarations with identical field shapes, so one macro generates
+   both walks. */
 
 static inline size_t freya_c_scalar_size(FreyaTypeKind kind) {
     switch (kind) {

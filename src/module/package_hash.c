@@ -18,30 +18,16 @@
 #include <unistd.h>
 #endif
 
-/* Canonical package tree hash: every entry under the
-   package directory contributes one manifest line, sorted
-   by relative path, and the hash is SHA-256 of the
-   manifest. A file line carries its length, executable
-   bit, and content hash, so renaming, editing, or
-   chmod +x all change the package hash; a symlink line
-   carries its target and is never followed. The top-level
-   .git directory and freya.lock are excluded (clone
-   metadata and generated consumer state).
-   A symlink line pins only the target spelling, so a
-   link leading outside the package would let the
-   loader execute mutable external content while the
-   lock still verifies. Escaping links are therefore
-   refused outright, here in the hash (no lock can pin
-   such a tree, and every verification fails) and in
-   freya_package_check_symlinks (install and load name
-   the link and target). Containment is lexical, per
-   link: an absolute target, a drive spelling, or a
-   relative target whose ".." components climb above
-   the package root escapes. Every link in the tree
-   is checked, directory components included, before
-   any module path through them is opened; a chain of
-   contained links cannot leave the tree, because
-   each hop is itself contained. */
+/* Canonical package tree hash: every entry under the package directory
+   contributes one manifest line, sorted by relative path; the hash is
+   SHA-256 of the manifest. A file line carries length, executable bit,
+   and content hash; a symlink line carries its target and is never
+   followed. The top-level .git directory and freya.lock are excluded.
+   Escaping symlinks are refused here (no lock can pin such a tree) and
+   in freya_package_check_symlinks: containment is lexical per link, so
+   an absolute target, a drive spelling, or a relative target climbing
+   above the package root escapes. Every link, directory components
+   included, is checked before any module path through it is opened. */
 
 #define HASH_DEPTH_LIMIT 256
 

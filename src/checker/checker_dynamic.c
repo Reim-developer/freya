@@ -1,26 +1,16 @@
 #include "checker/internal.h"
 
-/* Trait objects: dynamic Trait types, object safety, the explicit
-   AS conversion from concrete, abstract, supertrait-dynamic, and
-   iterable values, and method calls through the vtable. The
-   conversion is never implicit: an expected SHARED DYNAMIC type
-   does not box or upcast a value, so the allocation and the
-   aliasing are written where they happen.
-
-   A dynamic value is a shared heap object (like an array): copying a
-   dynamic value aliases the same concrete value, so a mutable variable self method
-   call through one alias is visible through every alias. This is
-   the one place class/struct copy semantics do not apply, and it
-   is what makes cycles through a dynamic value collectable by the
-   ordinary cycle collector.
-
-   Object safety: a trait is dynamic-able when every method in its
-   supertrait closure takes self or mutable variable self and mentions Self
-   nowhere else -- not in another parameter and not in the return
-   type. That excludes Add/Eq/Ord/Neg and friends, whose signatures
-   are about a second value of the same unknown concrete type.
-   Hash is excluded because its method is not callable. Marker
-   traits with no methods are allowed; the vtable is empty. */
+/* Trait objects: dynamic Trait types, object safety, explicit AS
+   conversion (from concrete, abstract, supertrait-dynamic, and
+   iterable values), and vtable method calls. Conversion is never
+   implicit; an expected SHARED DYNAMIC type does not box or upcast. A
+   dynamic value is a shared heap object: copies alias the same
+   concrete value, so mutable-self calls are visible through every
+   alias, and cycles through it are collectable by the ordinary cycle
+   collector. Object safety: every method in the supertrait closure
+   takes self or mutable self and mentions Self nowhere else. Hash is
+   excluded (its method is not callable); marker traits are allowed
+   with an empty vtable. */
 
 void freya_checker_dynamic_methods(FreyaChecker *checker,
                                const FreyaTraitDecl *trait,

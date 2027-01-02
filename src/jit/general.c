@@ -8,34 +8,23 @@
 #include "jit/emit_state.h"
 #include "jit/internal.h"
 
-/* General-path x86-64 emission (ARM64: general_arm64.c).
- *
- * Registers: rbx = JIT context, r13 = FreyaJitFrame, r14 = frame
- * slots base (locals, then operand stack), r12 = operand-stack top
- * pointer. Slots are 32-byte FreyaValues. The buffer is heap memory
- * shared with the VM as its value stack while this function runs;
- * it may move when a helper grows the stack, so native code reloads
- * r14 and r12 from the frame after every helper call and never
- * holds a slot pointer across one.
- *
- * Simple operations are emitted natively with inline retain/release
- * fast paths for scalars, strings, and array-like values; struct,
- * tuple, and slotted enum copies go through the retain
- * helper. Complex
- * opcodes call per-category helpers with operands baked in as
- * packed immediates. Eligibility proved the operand depth at every
- * instruction, so the stack count synchronized before a helper call
- * is an immediate, and error exits restore r12 to the exact owned
- * top for the wrapper's cleanup.
- *
- * Calling conventions: System V (Linux, macOS) passes the context
- * in rdi and the frame in rsi; Windows x64 passes them in rcx and
- * rdx, helper arguments go in rcx/rdx/r8/r9, and the 48-byte stack
- * adjustment below the saved registers contains the 32-byte shadow
- * space. rsp is 16-byte aligned at every helper call on both
- * conventions, and rbx/r12/r13/r14/rbp are callee-saved on both.
- * The emitter uses rsi as a scratch pointer, which Windows makes
- * callee-saved, so the Windows prologue saves it too. */
+/* General-path x86-64 emission (ARM64: general_arm64.c). Registers:
+   rbx = JIT context, r13 = FreyaJitFrame, r14 = frame slots base
+   (locals, then operand stack), r12 = operand-stack top. Slots are
+   32-byte FreyaValues in heap memory shared with the VM value stack;
+   it may move when a helper grows the stack, so reload r14 and r12
+   from the frame after every helper call and never hold a slot pointer
+   across one. Simple operations emit natively with inline
+   retain/release fast paths; struct, tuple, and slotted enum copies
+   use the retain helper; complex opcodes call per-category helpers
+   with packed-immediate operands. Eligibility proved operand depth per
+   instruction, so the synchronized stack count is an immediate and
+   error exits restore r12 to the exact owned top. System V passes
+   context and frame in rdi/rsi; Windows x64 in rcx/rdx, with
+   rcx/rdx/r8/r9 helper arguments and the 32-byte shadow space inside
+   the 48-byte stack adjustment. rsp is 16-byte aligned at helper
+   calls; rbx/r12/r13/r14/rbp are callee-saved on both conventions, and
+   Windows also saves rsi, used as scratch. */
 
 #if FREYA_JIT_X86_64
 

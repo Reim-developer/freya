@@ -8,29 +8,20 @@
 #include "core/alloc.h"
 #include "freya/gc.h"
 
-/* Async HTTPS: get_async, get_ca_async, request_async, and
- * request_full_async on the libcurl multi handle behind
- * the reactor (vm_reactor_curl.c owns readiness;
- * http_curl.c owns libcurl and the transfer policy), with
- * the synchronous std/https Result contract unchanged:
- * same validation, redirect budget and downgrade rule,
- * proxy and cookie policy, response caps, timeouts, and
- * error text, because prepare and finish are shared with
- * the synchronous drive. The transfer never queues on
- * the libuv threadpool, so a saturated pool cannot delay
- * it and concurrent transfers are bounded by sockets.
- *
- * The operation is a primitive future; its first poll
- * converts the arguments, prepares the transfer, and adds
- * it to the reactor's multi handle, and later polls take
- * the result once the reactor enqueues the future at
- * completion. Cancellation removes the easy handle from
- * the multi handle mid-transfer for real, and VM destroy
- * detaches the state while the heap is whole. Everything
- * runs on the loop thread: no callback runs Freya code,
- * so exactly one of completion and cancellation wins by
- * scheduler poll order.
- */
+/* Async HTTPS (get_async, get_ca_async, request_async,
+   request_full_async) on the libcurl multi handle behind the reactor:
+   vm_reactor_curl.c owns readiness, http_curl.c owns libcurl and
+   transfer policy. The synchronous std/https Result contract is
+   unchanged (validation, redirect budget and downgrade rule, proxy and
+   cookie policy, response caps, timeouts, error text) because prepare
+   and finish are shared. Transfers never queue on the libuv
+   threadpool. The operation is a primitive future: the first poll
+   converts arguments, prepares the transfer, and adds it to the multi
+   handle; later polls take the result once the reactor enqueues the
+   future. Cancellation removes the easy handle mid-transfer; VM
+   destroy detaches the state while the heap is whole. Everything runs
+   on the loop thread and no callback runs Freya code, so exactly one
+   of completion and cancellation wins by scheduler poll order. */
 
 enum {
     SLOT_AUX = FREYA_FUT_SLOT_AUX,

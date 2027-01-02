@@ -21,30 +21,19 @@
 
 namespace freya::lsp {
 
-/* The LSP server: clangd's ClangdLSPServer plus the binding
-   layer of ClangdServer, scaled to one process. It owns the
-   transport, the document store, the merged index with its
-   query database, and the lifecycle state machine.
-
-   Scheduling follows clangd's TUScheduler in miniature. A
-   reader thread frames messages into an inbox so the main
-   thread can see pipelined work: consecutive didChange
-   writes for one file that are already queued coalesce into
-   a single analysis of the latest version, superseded
-   writes never build a snapshot, and a $/cancelRequest that
-   arrives before its request answers that request with the
-   cancellation error. Reads are dispatched in arrival order
-   after the writes issued before them, so a request always
-   sees the latest document version and diagnostics are
-   never stale. Analysis itself is demand-driven through
-   the query database: an edit recomputes its own file, and
-   importers recompute only when the edited file's public
-   signature actually changed. A file outside every module
-   tree -- not reachable from a declared target entry, and
-   without a project not reachable from a workspace main --
-   is detached: it gets one diagnostic saying so and every
-   service request for it is refused, until an edit links
-   it into a tree. */
+/* The LSP server: owns the transport, document store, merged index
+   with its query database, and the lifecycle state machine. A reader
+   thread frames messages into an inbox so queued work is visible:
+   consecutive didChange writes for one file coalesce into one analysis
+   of the latest version, superseded writes never build a snapshot, and
+   a $/cancelRequest arriving before its request answers it with the
+   cancellation error. Reads dispatch in arrival order after earlier
+   writes, so a request sees the latest document version. Analysis is
+   demand-driven through the query database: an edit recomputes its own
+   file, and importers recompute only when the public signature
+   changed. A file outside every module tree is detached: it gets one
+   diagnostic and service requests are refused until an edit links it
+   into a tree. */
 class Server {
 public:
     Server(std::FILE *in, std::FILE *out, std::FILE *err);

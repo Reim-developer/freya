@@ -9,22 +9,18 @@
 #include "machine/machine.h"
 
 
-/* Baseline scalar template emission for x86-64 (the ARM64 scalar
-   emitter is scalar_arm64.c). The operand stack lives in native
-   frame slots addressed by r12; rbx holds the JIT context. Every
-   bytecode instruction maps to a fixed native sequence, so the
-   emitter stays small and auditable. The three hottest locals
- * live in r13/r14/r15 for the whole frame. Locals and stack slots are
-   8-byte scalar bit patterns (integer, double bits, boolean).
- *
- * Calling conventions: System V (Linux, macOS) passes the context
-   in rdi and the argument array in rsi; Windows x64 passes them
-   in rcx and rdx, helper calls use rcx/rdx/r8/r9 plus a stack
-   slot for the fifth argument, and the frame reserves the 32-byte
-   shadow space below the operand slots. The prologue keeps rsp
-   16-byte aligned at every helper call on both conventions, and
-   only callee-saved registers (rbx, r12, rbp) are held across
-   calls, which both conventions preserve. */
+/* Baseline scalar template emission for x86-64 (ARM64:
+   scalar_arm64.c). The operand stack lives in native frame slots
+   addressed by r12; rbx holds the JIT context; the three hottest
+   locals live in r13/r14/r15 for the whole frame. Locals and stack
+   slots are 8-byte scalar bit patterns (integer, double bits,
+   boolean), and every bytecode instruction maps to a fixed native
+   sequence. System V passes the context in rdi and the argument array
+   in rsi; Windows x64 in rcx and rdx, with rcx/rdx/r8/r9 plus a stack
+   slot for helper arguments and the 32-byte shadow space reserved
+   below the operand slots. rsp is 16-byte aligned at every helper
+   call; only callee-saved registers (rbx, r12, rbp) are held across
+   calls. */
 
 int64_t freya_jit_value_bits(FreyaValue value) {
     int64_t bits = 0;

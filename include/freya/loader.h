@@ -8,21 +8,16 @@
 extern "C" {
 #endif
 
-/* Loads an entry .frey file and its transitive imports into one
-   merged program. An import names a crate and a module in its
-   declared tree (FROM core::net IMPORT http, FROM std
-   IMPORT strings, FROM std::strings IMPORT capitalize):
-   the tree is declared in the nearest build.frey, std is the
-   builtin crate resolved through the standard library
-   directory (a non-empty $FREYA_STD alone, else the
-   executable directory layouts, then ./std; see
-   docs/stdlib/index.md), and nothing resolves
-   relative to the importing file. Declarations are private by
-   default; only public declarations are visible through a module
-   qualifier. Each file is loaded once, however many import paths
-   reach it. Import cycles are an error.
-   Returns 0 on success, 1 on a program error (diagnostics appended),
-   and 2 when the entry file cannot be read. */
+/* Loads an entry .frey file and its transitive imports into one merged
+   program. An import names a crate and a module in its declared tree;
+   the tree comes from the nearest build.frey, std is the builtin crate
+   resolved through the standard library directory (non-empty
+   $FREYA_STD alone, else the executable directory layouts, then
+   ./std), and nothing resolves relative to the importing file.
+   Declarations are private by default; only public declarations are
+   visible through a module qualifier. Each file loads once; import
+   cycles are an error. Returns 0 on success, 1 on a program error
+   (diagnostics appended), and 2 when the entry file cannot be read. */
 int freya_load_program(FreyaArena *arena, const char *entry_path,
                        FreyaProgram *program_out, FreyaDiagList *diags);
 

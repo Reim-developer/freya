@@ -9,31 +9,21 @@
 #include "jit/emit_state.h"
 #include "jit/internal.h"
 
-/* General-path ARM64 emission, mirroring the x86-64 general
-   emitter in general.c instruction for instruction over the same
-   frame model and runtime helpers.
- *
- * Registers: x19 = JIT context, x20 = operand-stack top pointer,
- * x21 = FreyaJitFrame, x22 = frame slots base (locals, then
- * operand stack). Slots are 32-byte FreyaValues. The buffer is
- * heap memory shared with the VM as its value stack while this
- * function runs; it may move when a helper grows the stack, so
- * native code reloads x22 and x20 from the frame after every
- * helper call and never holds a slot pointer across one.
- *
- * Simple operations are emitted natively with inline
- * retain/release fast paths for scalars, strings, array-like
- * values, and inline enums; struct, tuple, and slotted
- * enum copies go through the retain helper. Complex opcodes
- * call per-category helpers with operands
- * baked in as packed immediates. Eligibility proved the operand
- * depth at every instruction, so the stack count synchronized
- * before a helper call is an immediate, and error exits restore
- * x20 to the exact owned top for the wrapper's cleanup.
- *
- * The entry signature (context, frame) arrives in x0/x1 and the
- * int result returns in w0 on AAPCS64 (Linux, macOS) and the
- * Windows ARM64 ABI alike; helper arguments go in x0-x3. */
+/* General-path ARM64 emission, mirroring general.c over the same frame
+   model and runtime helpers. Registers: x19 = JIT context, x20 =
+   operand-stack top, x21 = FreyaJitFrame, x22 = frame slots base
+   (locals, then operand stack). Slots are 32-byte FreyaValues in heap
+   memory shared with the VM value stack; it may move when a helper
+   grows the stack, so reload x22 and x20 from the frame after every
+   helper call and never hold a slot pointer across one. Simple
+   operations emit natively with inline retain/release fast paths;
+   struct, tuple, and slotted enum copies use the retain helper;
+   complex opcodes call per-category helpers with packed-immediate
+   operands. Eligibility proved operand depth per instruction, so the
+   synchronized stack count is an immediate and error exits restore x20
+   to the exact owned top. The entry signature (context, frame) arrives
+   in x0/x1, the int result returns in w0, and helper arguments go in
+   x0-x3, on AAPCS64 and Windows ARM64 alike. */
 
 #if FREYA_JIT_ARM64
 

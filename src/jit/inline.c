@@ -3,152 +3,26 @@
 
 #include "jit/internal.h"
 
-/* Small-callee inlining for both JIT paths, done as a bytecode
-   transform before either emitter runs, so both architectures
-   and both paths share one implementation and one set of rules.
-
-   A call site is inlined when the callee is eligible on the
-   caller's path (scalar callees only into scalar callers; a
-   scalar or general leaf into a general caller) and is small.
-   A general callee that itself calls only direct, method,
-   closure, and dynamic callees splices as its own inlining
-   transform, so a closure calling a captured closure
-   splices into its caller with the inner splice inside it
-   instead of paying a native frame for the outer call. A
-   call inside the body that the transform could not splice
-   - no candidate, too large, past the nesting cap - keeps
-   the shared helper, entering at the depth the splice
-   counted for its frame. A guarded candidate may repeat
-   in the transform chain to the nesting cap, so a wrapper
-   closure wrapping a wrapper splices level by level; a
-   direct or method cycle never splices, and a transform
-   work budget bounds the compile time a branching nest
-   can spend. The body chunk is spliced into the caller chunk
-   with its locals remapped into an inline area after the
-   caller's locals (shared by every site, since a spliced body
-   cannot re-enter the same area: nested splices live inside
-   the body's own inline area, and a shared-path call inside
-   a body would have kept the callee unspliced), its constants
-   appended, its jumps relocated, its nested splice marks
-   rebased, and each RETURN rewritten as a jump to the splice
-   exit, leaving the result on the operand stack exactly where a
-   call would. On the general path the exit also releases every
-   body local, nested inline area included: the compiler's own
-   scope releases already ran, so each is a void-slot check,
-   and no owned value can linger in the inline area between
-   calls even on a path the compiler left unreleased. The
-   result is a separately retained value, so releasing a
-   local it aliases cannot free it.
-
-   Three things must not change observably. The recursion depth
-   limit: the original CALL instruction stays in the transformed
-   chunk flagged in inline_check, and the emitters emit only the
-   finalizer drain (general path) and the depth check for it. A
-   splice whose body contains a splice of its own also counts
-   its frame in the shared depth while the body runs - the
-   flagged entry increments it after the guard and depth check,
-   the exit decrement restores it, and a guard miss lands past
-   the decrement - so a nested guard check and a nested
-   guard-miss helper enter at exactly the depth a real frame
-   would have.
-   Diagnostics: error_function/error_offset map every
-   transformed offset back to the function and bytecode offset
-   it came from, so an error inside an inlined body is reported
-   in the callee at the callee's own span, and the depth check
-   is reported at the call site in the caller; helper calls from
-   an inlined general body attribute their span and chunk
-   operands to the callee through the frame (see vm.h). Entry:
-   a general caller's resume dispatch maps each original loop
-   head through entry_map, so on-stack replacement enters the
-   transformed chunk at the same instruction with the inline
-   area zeroed below the operand stack.
-
-   A small leaf method call splices the same way on the
-   general path: the receiver is argument zero, and the
-   splice exit moves self back to the caller's writeback
-   slot before releasing the callee locals, exactly as the
-   RETURN handler does. The move is TAKE_LOCAL plus the
-   ordinary store: a plain self slot transfers its
-   allocation with no retain copy and no self release,
-   while a self slot shared through a capture or
-   reference cell retains a copy of the pointee and keeps
-   the cell for the local releases, so closures and
-   aliases sharing that place keep reading it. A known small closure call
-   splices the same way on the general path, behind a
-   guard on the closure value
-   itself. Provenance (which MAKE_CLOSURE a local was last
-   stored from, tracked in program order, and which closure
-   a direct callee returns, resolved through factory
-   functions and closures returning closures) only names
-   the candidate callee; the flagged CALL_VALUE the emitters
-   see checks at run time that the closure operand really is
-   that function with that capture count, binds the
-   arguments and the retained captures into the inline
-   locals, and releases the closure operand, exactly as a
-   frame entry would. Any other closure value - rebound,
-   aliased through a cell, a generator or async function -
-   takes the shared CALL_VALUE helper with the operand stack
-   untouched, so provenance can be wrong without ever being
-   unsound. Capture mutation, aliasing, and rebinding are
-   the frame's own: the inline capture slots hold the same
-   retained cell or reference the closure environment holds.
-
-   A mutable-self dynamic splice whose candidate body is a
-   narrow leaf borrows the concrete self instead of
-   retaining a copy of it: the entry guard proves the
-   concrete value is the candidate structure with no sort
-   comparator guard active, then moves the concrete value
-   out of the dynamic value into the inline self slot, and
-   the exit moves it back before releasing the dynamic
-   value. The copy the shared path binds and the writeback
-   that returns it - a field array allocation, its
-   release, and the old concrete release on every call -
-   never happen. The proof that makes the move
-   unobservable is dynamic_borrow_leaf below: the body
-   makes no call, creates no closure, iterator, reference,
-   or defer, never rebinds or releases self, and mutates
-   self only through field steps the declared field types
-   prove stay inside the structure, so nothing inside the
-   body can observe the dynamic value while its concrete
-   slot is void or reach the self place except through
-   the inline slot. Every instruction that can fail runs
-   before the first self mutation in execution order (a
-   backward jump bars a failing instruction anywhere in a
-   mutating body), so an error exit always finds self
-   unmutated; the kept dynamic value carries a borrow tag
-   naming the self slot, and the frame cleanup moves self
-   back before releasing the slots or running any
-   deferred cleanup, exactly the state the shared path
-   leaves on an error. No ancestor frame in the splice
-   chain carries a defer, so no deferred cleanup can run
-   while the borrow is active either. A heap field - a
-   string or an array-like object, at most
-   FREYA_JIT_BORROW_MAX_HEAP_FIELDS of them - is
-   snapshot-retained into an inline local right after the
-   self slot on entry and released in reverse field order
-   at the exit, the retain and release pair the copy and
-   its writeback performed: a heap field the body replaces
-   keeps its old value alive in the snapshot until the
-   exit, so its finalizer, collector buffering, and pool
-   disposal land exactly where the shared path lands
-   them, and the snapshot slots release on an error
-   unwind after the callee locals, where the self copy
-   release stood. Every other field is plain: a scalar, a
-   range, a pointer, or a structure, tuple, or enumeration
-   whose nested fields are plain in turn, with strings
-   the only heap leaves, so retaining and releasing the
-   copy of a plain field could only adjust string counts
-   and pool slot storage, neither of which queues a
-   finalizer or buffers a collector root.
-   Any candidate outside the proof splices with the
-   retained copy and writeback exactly as before, and a
-   guard miss - a different concrete type, a fused payload
-   tail, an active sort guard - takes the next candidate
-   or the shared helper with the operand stack untouched.
-
-   The one deliberate difference is accounting: an inlined call
-   does not increment the JIT call counter, because no call
-   happens. */
+/* Small-callee inlining for both JIT paths, as a bytecode transform
+   before either emitter runs. A call site splices when the callee is
+   eligible on the caller path (scalar callees only into scalar
+   callers; a scalar or general leaf into a general caller) and small;
+   general callees calling only direct, method, closure, and dynamic
+   callees splice recursively to the nesting cap, direct and method
+   cycles never splice, and a work budget bounds compile time. The body
+   splices in with locals remapped to a shared inline area after the
+   caller locals, constants appended, jumps relocated, and RETURN
+   rewritten as a jump to the exit; the general-path exit releases
+   every body local, and the result is separately retained. The
+   original CALL stays flagged in inline_check for the depth check,
+   error_function/error_offset map transformed offsets back to the
+   callee, and entry_map maps loop heads for on-stack replacement.
+   Method splices move self back to the writeback slot before releasing
+   callee locals. Closure and dynamic splices run behind runtime
+   guards; provenance (provenance.c) only names candidates, and a guard
+   miss takes the next candidate or the shared helper with the operand
+   stack untouched. A mutable-self dynamic splice with a narrow-leaf
+   body borrows the concrete self under the dynamic_borrow_leaf proof. */
 
 /* A match over a few enumeration variants compiles past
    100 bytecode bytes, so the callee budget covers that

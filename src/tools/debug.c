@@ -10,18 +10,15 @@
 #include "freya/value.h"
 #include "freya/vm.h"
 
-/* freya debug: a pdb-style command loop over the VM debugger hook.
-   The program runs on the bytecode VM with the JIT disabled, so
-   every source line is observable. Execution pauses at the first
-   line; commands are break <line>, step, next, continue, locals
-   (or local), print <name>, print <slot> (or print $<slot>), and
-   quit.
-   Compiled functions retain a named-local range table, so locals
-   lists the names in scope at the paused instruction, innermost
-   binding winning under shadowing; hidden compiler slots have no
-   name and are reachable only by slot number. A borrowed
-   alias binding shows the place it aliases, walked from
-   its root slot, never the void slot it leaves. */
+/* freya debug: command loop over the VM debugger hook. The program
+   runs on the bytecode VM with the JIT disabled; execution pauses at
+   the first line. Commands: break <line>, step, next, continue, locals
+   (or local), print <name>, print <slot> (or print $<slot>), quit.
+   Compiled functions retain a named-local range table, so locals lists
+   names in scope at the paused instruction, innermost binding winning
+   under shadowing; hidden compiler slots are reachable only by slot
+   number. A borrowed alias binding shows the place it aliases, walked
+   from its root slot. */
 
 typedef struct {
     FILE *in;

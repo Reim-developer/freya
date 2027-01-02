@@ -9,28 +9,16 @@
 extern "C" {
 #endif
 
-/* The declared graph a build.frey file returns, and its
-   sandboxed analysis.
- *
- * A build file imports only std::build and declares the
- * project module tree (crates and modules, which the
- * loader resolves imports through) and its test targets
- * (which freya test runs and freya build checks) through
- * the builder it is handed; analysis runs that
- * declaration in the embedding sandbox (capability mask
- * granting nothing, an instruction budget, and a memory
- * cap), so the returned graph is a pure function of the
- * build file text. Freya programs run on the VM and JIT
- * (freya run); the graph declares project structure, not
- * artifacts.
- *
- * Every path in the graph is relative to the directory
- * holding the build file (the project root), normalized,
- * and may not escape it. Nothing is globbed and no
- * environment variable is read during analysis.
- *
- * Ownership: every string is malloc-owned by the graph;
- * release with freya_declared_graph_free. */
+/* The declared graph a build.frey file returns, and its sandboxed
+   analysis. A build file imports only std::build and declares the
+   module tree (crates and modules) and test targets through the
+   builder it is handed. Analysis runs in the embedding sandbox (no
+   capabilities, an instruction budget, a memory cap), so the graph is
+   a pure function of the build file text. Every path is relative to
+   the build file directory, normalized, and may not escape it. Nothing
+   is globbed and no environment variable is read. Ownership: every
+   string is malloc-owned by the graph; release with
+   freya_declared_graph_free. */
 
 typedef struct {
     char **items;

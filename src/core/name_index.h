@@ -9,31 +9,16 @@
 #include "core/alloc.h"
 #include "freya/core.h"
 
-/* Open-addressing map from a name to a size_t, for the lookup
-   tables the checker, compiler, loader, and build validation
-   build over declaration lists. Those lists were scanned
-   linearly per lookup, so a generated or hostile program with
-   tens of thousands of declarations paid quadratic time in
-   name resolution alone; an index built once makes each
-   lookup expected constant time.
-
-   Keys are borrowed: the caller owns the name strings and
-   keeps them alive while the index lives. Values are plain
-   size_t payloads (a declaration index, a count, or an index
-   plus one where zero must mean absent). Iteration order is
-   never exposed, so the per-index hash seed may vary: it is
-   mixed from the index address so a crafted name set cannot
-   be precomputed to collide in every process.
-
-   Header-only, like core/utf8.h: every user is a C11
-   translation unit in this tree and the table is small.
-
-   An index is malloc-owned by default and freed with
-   freya_name_index_free. The loader instead builds its
-   indexes in the program arena, beside the module tables
-   they index, which have the same lifetime and are never
-   freed individually; freya_name_index_init_arena selects
-   that ownership and free becomes a reset. */
+/* Open-addressing map from a name to a size_t, for the lookup tables
+   the checker, compiler, loader, and build validation build over
+   declaration lists; expected constant-time lookup instead of a linear
+   scan per name. Keys are borrowed: the caller owns the name strings
+   and keeps them alive while the index lives. Values are plain size_t
+   payloads. Iteration order is never exposed, so the per-index hash
+   seed may vary; it is mixed from the index address. Header-only. An
+   index is malloc-owned by default and freed with
+   freya_name_index_free; freya_name_index_init_arena builds it in the
+   program arena instead, and free becomes a reset. */
 typedef struct {
     const char **keys; /* NULL empty, FREYA_NAME_INDEX_TOMBSTONE deleted */
     size_t *values;

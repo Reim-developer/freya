@@ -2,40 +2,19 @@
 
 #include <string.h>
 
-/* Borrowed pattern binding and immutable value alias
-   local scan, registered from the move
-   analysis walk in compiler_move.c, which owns the binding
-   state at the match.
- *
- * A wider IMMUTABLE VALUE pattern binding normally copies
- * its place out of the borrowed scrutinee: a prebuilt
- * Some(Wide) with an array field paid the structure field
- * array and the array object on every trip even when the
- * arm only read p.a. When this scan proves the arm stable,
- * the binding instead aliases the scrutinee place itself
- * and each field read walks that place with LOAD_PATH, so
- * no copy is allocated or released. The same stability
- * proof lets a guarded arm borrow the scrutinee place
- * instead of snapshotting it into a hidden local: the
- * guard reads the binding fields in place, and a failing
- * guard leaves the scrutinee untouched for the next arm.
- *
- * Stability is syntactic and conservative. The guard and
- * the arm value or body contain no call, method call,
- * await, interpolation, collection literal, trait
- * dispatch, identity test, or reference-context use, so
- * no user code runs that could mutate the scrutinee place
- * through an alias the scan cannot see. Assignments only
- * rebind plain value locals other than the scrutinee root
- * and the aliased binding; a field or index store, a store
- * through a reference binding, a declaration shadowing
- * the root or the binding, a closure capturing either, a
- * nested reference pattern binding, and a whole read of
- * the root or of the aliased binding each keep the copy
- * and the snapshot exactly as before. The aliased binding
- * is immutable, so the checker already rejects rebinding
- * it or storing into its fields, and it is not captured,
- * so no closure can observe the place after the arm. */
+/* Borrowed pattern binding and immutable value alias scan, registered
+   from the move analysis in compiler_move.c, which owns binding state
+   at the match. When the scan proves an arm stable, a wider IMMUTABLE
+   VALUE pattern binding aliases the scrutinee place (field reads walk
+   it with LOAD_PATH) instead of copying it out, and a guarded arm
+   borrows the place instead of snapshotting it. Stability is syntactic
+   and conservative: no call, await, interpolation, collection literal,
+   trait dispatch, identity test, or reference-context use in the guard
+   or arm; assignments only rebind plain value locals other than the
+   scrutinee root and the binding. Field, index, or reference stores,
+   shadowing declarations, captures of the root or binding, nested
+   reference bindings, and whole reads of either keep the copy and the
+   snapshot. */
 
 #define FREYA_MAX_BORROW_BINDINGS 64
 

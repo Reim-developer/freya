@@ -16,23 +16,15 @@
 #include <windows.h>
 #endif
 
-/* Child-process engine internals shared by the three
-   translation units in src/process/:
- *
- *   command.c         capture buffers, environment assembly,
- *                     the child table, and the public surface
- *                     declared in include/freya/support.h
- *   command_posix.c   POSIX spawn, stdin/stdout/stderr pipe
- *                     driving with poll, reap and kill
- *   command_windows.c Windows spawn with reader/writer
- *                     threads, wait and kill
- *
- * The platform units expose one spawn/wait/kill triple each;
- * everything else here is the common state they operate on.
- * A child is a small integer handle into the table: a stale
- * handle is an error, never a crash, and distinct handles
- * may be waited on concurrently. The table lock is never
- * held across a blocking wait. */
+/* Child-process engine internals shared by src/process/: command.c
+   (capture buffers, environment assembly, child table, public surface
+   from include/freya/support.h), command_posix.c (POSIX spawn and pipe
+   driving with poll, reap, kill), and command_windows.c (Windows spawn
+   with reader/writer threads, wait, kill). The platform units expose
+   one spawn/wait/kill triple each. A child is a small integer handle:
+   a stale handle is an error, distinct handles may be waited on
+   concurrently, and the table lock is never held across a blocking
+   wait. */
 
 #define FREYA_CHILD_TABLE_SIZE 64
 #define FREYA_CAPTURE_LIMIT (64u * 1024u * 1024u)

@@ -9,50 +9,24 @@
 #include "freya/gc.h"
 #include "vm/platform.h"
 
-/* Real OS threads with isolated heaps.
- *
- * Shared-state model: there is none by default. Each thread runs
- * its own VM on its own heap (reference counts, pools, and the
- * cycle collector are thread-local), so no Freya value is ever
- * touched by two threads and data races are impossible by
- * construction. The only shared objects are channels, whose
- * queue is mutex-protected native state, and the read-only
- * compiled program.
- *
- * Values cross a thread boundary (channel send, thread entry
- * captures, join result) as deep copies, never as shared heap
- * objects. A channel leaf value crosses without a serialized
- * tree: a scalar (void, the sized numerics, boolean,
- * character, float, ptr, range) inline in the queue slot, a
- * string or a flat scalar array as one transit block shaped
- * like the receiver heap object and adopted by the receiver
- * heap in one step, and a channel or join handle as its
- * retained native state. A leaf has no nested heap value, so
- * no sharing, cycle, or native reference inside it can be
- * lost by skipping the tree; the copy is still made at send,
- * so later sender mutation is never visible to the receiver
- * and the receiver object is private to its heap. Every other
- * channel value, and thread entry captures and join results,
- * cross as a serialized tree: the sender walks its value
- * into a plain C tree, the receiver materializes a fresh
- * value in its own heap. Sharing and cycles inside one
- * copied graph are preserved through a memo table. Futures,
- * tasks, and iterators (including generators) cannot cross:
- * they name suspended execution in one heap, and the checker
- * rejects them statically when the type is known. Channels
- * and join handles cross by reference, increfing the native
- * state; joining a transferred handle from another thread is
- * safe, and a second join reports the already-joined error.
- * Inside a serialized graph, a flat array of one scalar
- * kind crosses as one memcpy buffer instead of a node per
- * element. A ptr crosses as the raw address; dereferencing
- * it on another thread is the caller's unsafe responsibility.
- *
- * A channel value is a heap array of one slot holding the native
- * queue address as an integer. The pool hook below decrefs the queue
- * when the last heap reference dies, including through cycle
- * collection, so a channel in a dropped cycle still closes its
- * native state exactly once. Join handles work the same way. */
+/* Real OS threads with isolated heaps. Each thread runs its own VM on
+   its own heap (reference counts, pools, and the cycle collector are
+   thread-local), so no Freya value is touched by two threads. The only
+   shared objects are channels (mutex-protected native queue state) and
+   the read-only compiled program. Values cross a thread boundary
+   (channel send, thread entry captures, join result) as deep copies,
+   never shared heap objects. A channel leaf (scalar, string, flat
+   scalar array, channel or join handle) crosses without a serialized
+   tree; every other channel value, and entry captures and join
+   results, cross as a serialized tree materialized fresh in the
+   receiver heap, with sharing and cycles preserved through a memo
+   table. Futures, tasks, and iterators cannot cross. Channels and join
+   handles cross by reference; a second join reports the already-joined
+   error. A ptr crosses as the raw address; dereferencing it on another
+   thread is the caller unsafe responsibility. A channel value is a
+   heap array of one slot holding the native queue address; the pool
+   hook decrefs the queue when the last heap reference dies, including
+   through cycle collection. Join handles work the same way. */
 
 /* Serialized value tree: plain malloc memory, no heap refs. */
 typedef struct Serial Serial;
