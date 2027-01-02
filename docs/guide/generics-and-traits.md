@@ -41,15 +41,12 @@ freya
 ```
 
 Omitting the type arguments of a generic declaration is a type
-error, and so is supplying them to a non-generic one. Compilation
-is by monomorphization: each distinct concrete instantiation
-becomes its own function or structure layout, deduplicated across call
-sites and modules.
+error, and so is supplying them to a non-generic one; see
+[Generics](../reference/generics.md).
 
 A bare type parameter `T` may be assigned, passed, returned, and
-stored. Nothing else is available on it: arithmetic, equality,
-field access, and `print` on a bare `T` are type errors unless a
-trait bound grants the operation.
+stored. Nothing else is available on it unless a trait bound
+grants the operation:
 
 ```freya compile-error
 FROM std IMPORT typing
@@ -118,19 +115,9 @@ END FUNCTION main
 [vec]
 ```
 
-A bound is checked at every instantiation site. Instantiating with
-a type that does not implement the trait is a bound-violation error
-naming the type and the bound. A trait may declare supertraits,
-as in `TRAIT Named: Show + Eq:`; a bound on `Named` then implies
-each supertrait, and implementing `Named` requires implementing
-every supertrait for the same exact receiver form. See
-[Supertraits](../reference/traits.md#supertraits). There is at most
-one implement of a given trait per exact receiver type in the whole
-program, and no orphan rule. A bare container and its `SHARED` form
-are different receiver types for this rule: `ARRAY OF integer` and
-`SHARED ARRAY OF integer` may each implement `Show`, dispatch and
-bounds use the written form, and neither form falls back to the
-other.
+A bound is checked at every instantiation site. Supertraits,
+the one-implement rule, and exact bare and `SHARED` container
+receivers are specified in [Traits](../reference/traits.md).
 
 ## Operator traits
 
@@ -184,10 +171,9 @@ END FUNCTION main
 true
 ```
 
-`Ord` provides `LESS THAN`, `LESS THAN OR EQUAL`, `GREATER THAN`,
-and `GREATER THAN OR EQUAL` through a `cmp` method returning
-negative, zero, or positive. There are no compound assignment
-operators: `BIND count + 1 TO count` states the update in full.
+`Ord` provides the comparison operators through a `cmp` method
+returning negative, zero, or positive; see
+[Builtin traits](../reference/traits.md#builtin-traits).
 
 ## Generic methods
 
@@ -225,7 +211,7 @@ fallback
 ```
 
 Standard library containers use this form throughout: a heap is
-pushed with `heap.push OF integer(3)`, never `heap.push(3)`.
+pushed with `heap.push OF integer(3)`.
 
 ---
 

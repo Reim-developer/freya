@@ -46,23 +46,14 @@ END FUNCTION main
 0
 ```
 
-A named iterator variable advances in place through `MUTABLE VALUE
-SELF` write-back, so after the loop it holds its final state. So
-does an iterator stored in a mutable place, such as
-`holder.counter`, `counters AT 0`, or `by_name AT "main"`: each
-advance writes back into the place before the body runs, so
-breaking out and looping over the place again resumes where the
-first loop stopped, and a bare alias of the holder does not
-observe the advance. The place must be mutable, exactly as for a
-mutable-self method receiver. A
-container may implement `Iterator OF Item` for its bare form, its
-`SHARED` form, or both; `FOR` over that form then calls the
-implement `next` and binds `Item` values, and adapters such as
-`map` and `filter` dispatch the same implement, while a form
-with no implement keeps builtin element iteration. Generic
-code can bound a parameter by the protocol: `PRIVATE GENERIC
-FUNCTION drain(MUTABLE VALUE it: I) WHERE I: Iterator OF integer
-RETURNS IMMUTABLE VALUE integer:`.
+A named iterator variable, or an iterator stored in a mutable
+place such as `holder.counter`, advances in place, so after
+the loop it holds its final state and a second loop over the
+place resumes where the first stopped. The place rules are in
+[Statements](../reference/statements.md#conditionals-and-loops).
+A container may implement `Iterator OF Item` for its bare
+form, its `SHARED` form, or both; see
+[The iterator protocol](../reference/traits.md#the-iterator-protocol).
 
 ## Lazy adapters
 
@@ -165,25 +156,13 @@ END FUNCTION main
 
 Bare `RETURN` or falling off the end ends iteration; returning a
 value is a type error. Locals, loop state, and match state survive
-suspension exactly. Dropping a suspended generator - the last
-reference going away, an adapter such as `take` finishing, or
-reassignment - runs its deferred cleanups exactly once, in the
-same last-registered-first order interleaved with local release
-as an ordinary block exit, before the next statement observes
-the program. A cleanup failure or `exit` on drop propagates like
-a block-exit cleanup failure; the remaining cleanups still run
-and the first failure wins. Cycles through generator locals are
-collected like any other cycle, and the cleanups run when the
-cycle is collected; if a cleanup resurrects the iterator, the
-generator is already done and pulling it yields nothing. A
-runtime error inside a generator propagates to the pull that
-resumed it, with the location inside the generator.
-
-Generators are cooperative: no value is sent back into a
-generator, and there is no delegation syntax. For suspension
-driven by readiness - timers, channels, file reads - see
-[Asynchronous and await](asynchronous.md).
-Compose with `FOR` and adapters instead. The
+suspension. Dropping a suspended generator runs its deferred
+cleanups; see
+[Scope cleanup](../reference/statements.md#scope-cleanup-defer-and-using).
+A runtime error inside a generator propagates to the pull that
+resumed it. No value is sent back into a generator. For
+suspension driven by readiness, see
+[Asynchronous and await](asynchronous.md). The
 [std/iter](../stdlib/iter.md) module builds `take_while`, `scan`,
 `range_step`, `repeat`, and `cycle` as generators.
 

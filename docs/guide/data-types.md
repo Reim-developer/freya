@@ -240,8 +240,8 @@ mid
 ```
 
 A guarded arm contributes no coverage to exhaustiveness, because
-the guard may be false. Bindings are immutable, and `_` matches
-anything without binding.
+the guard may be false. The pattern rules are in
+[Declarations](../reference/declarations.md#patterns).
 
 Forgetting a case is caught before the program runs:
 
@@ -298,12 +298,8 @@ true
 
 Indexing a map with an absent key is a runtime error; `get` is the
 explicit optional form, and `get_or(key, default)` returns the
-stored value or the default. Key types must be hashable: scalars,
-strings, characters, ranges, tuples of hashable types, and enumerations with
-hashable payloads, including a recursive enumeration whose payloads
-are hashable. `float` keys are a type error, because NaN
-cannot be a key. A key nested however deep hashes, inserts, and
-looks up without a depth limit.
+stored value or the default. Key and element types must be
+hashable; see [Types](../reference/types.md#composite-types).
 
 ---
 

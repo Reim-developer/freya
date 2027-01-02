@@ -13,15 +13,10 @@ A directory with a `deps.frey` manifest but no
 `build.frey` is not a complete project: `freya build`
 without a build file, and `freya pkg add`/`install` in
 such a directory, fail with a diagnostic naming the
-missing file instead of guessing project structure.
-Single-file programs need no project:
-`freya run hello.frey` works without one.
-
-`freya new [name]` creates the standard project shape in
-`./<name>/`, or in the current directory without a name:
-`deps.frey` declaring the package, a `build.frey`
-declaring one test target, its `src/main.frey` entry
-module, and a `tests/<name>_test.frey` test module.
+missing file. Single-file programs need no project:
+`freya run hello.frey` works without one. `freya new`
+creates the standard project shape; see
+[Command line reference](../cli.md#freya-new).
 
 ```freya check
 FROM std IMPORT build
@@ -55,18 +50,9 @@ declared. `freya build` reads `./build.frey`;
 `--file <path>` names another build file, and the project
 root is the directory holding it.
 
-The module tree is declared in the same graph: `b.crate`
-names a crate root file, `b.public_module` a module
-importable from outside its crate, `b.export_module` a
-module other packages may import, and `b.module` a
-private module. A module declaration names its files as a
-list, and several files form one module with merged
-declarations and module-private names across its files.
-Imports name a crate and a module in its declared tree
-(`FROM core IMPORT net`), resolved through
-the declared tree rather than relative to the importing
-file. Every node names its files directly; there is no
-`lib.frey` convention. See
+The module tree is declared in the same graph. The builder
+methods are specified in [std/build](../stdlib/build.md),
+and the tree rules in
 [Modules](../reference/modules.md#crates-and-the-module-tree).
 
 Test targets are declared with
@@ -78,22 +64,16 @@ skip. See [Native testing](../advanced/testing.md).
 
 ## Analysis is sandboxed
 
-Analysis runs `targets` in the embedding sandbox with no
-file, environment, process, stdin, thread, FFI, or
-network capability, an instruction budget, and a memory
-cap. The only import a build file may make is
-`std::build`; native and foreign declarations are rejected.
-The graph it returns is therefore a pure function of the
-build file text.
-
-Every input is declared. There is no glob and no
-environment read: declared paths are relative to the
-project root, normalized, and may not escape it. When
-`deps.frey` declares dependencies, `freya.lock` must cover
-every one of them and the FreyaPackages store must hold
-each installed package at its locked hash: run
-`freya pkg install` first so the check reads locked,
-installed sources.
+Analysis runs `targets` in a sandbox with no file,
+environment, process, stdin, thread, FFI, or network
+capability, an instruction budget, and a memory cap. The
+only import a build file may make is `std::build`; native
+and foreign declarations are rejected. Declared paths are
+relative to the project root, normalized, and may not
+escape it. When `deps.frey` declares dependencies,
+`freya.lock` must cover every one of them and the
+FreyaPackages store must hold each installed package at
+its locked hash.
 
 ## Deployment
 

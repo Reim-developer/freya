@@ -41,11 +41,8 @@ negative `integer` exponent are runtime errors, never silent wraps.
 truncating remainder. Bitwise operators `&`, `|`, `^`, `~`, `<<`,
 and `>>` work on the 64-bit pattern of an `integer`.
 
-Conversions are written with `AS` and are range-checked. `AS`
-binds looser than additive, so `a + b AS float` converts the
-sum, and tighter than comparison. A conversion between
-unrelated types needs an `IMPLEMENT typing::Convert OF Target
-FOR Source` block; there is no implicit conversion:
+Conversions are written with `AS`, are range-checked, and are
+never implicit; see [Types](../reference/types.md#numeric-types):
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -139,8 +136,8 @@ true
 ```
 
 `pop` returns a `Maybe`, because an empty array has nothing to
-pop; `value_or` supplies the fallback. [Errors and
-testing](errors-and-testing.md) explains `Maybe` properly.
+pop; `value_or` supplies the fallback. See
+[Errors and testing](errors-and-testing.md).
 
 ## Conditionals and loops
 
@@ -187,8 +184,8 @@ positive
 
 `FOR` iterates arrays, strings (one `character` per codepoint), ranges,
 maps, sets, iterators, and user-defined iterators. The loop
-variable is immutable and its type is annotated. `BREAK` and
-`CONTINUE` work as usual.
+variable carries a mode and a type annotation. `BREAK` and
+`CONTINUE` apply to the innermost loop.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -221,7 +218,6 @@ b
 2
 ```
 
-There are no compound assignment or increment operators.
 Updating a mutable target is a `BIND` statement that states
 the new value in full: `BIND count + 1 TO count`.
 
@@ -248,18 +244,10 @@ END FUNCTION main
 60
 ```
 
-A type alias is written `TYPE Name = Type` and names any type:
-a scalar, an array, a tuple, a `Map` or `Set`, a structure or
-class, or a function type such as `Function(IMMUTABLE VALUE integer) RETURNS IMMUTABLE VALUE integer`. It is
-transparent, not a new type: a value of the alias type is a
-value of the target type and the other way round, with no
-conversion, and aliases may chain through other aliases. An
-alias to a structure or class is constructed with `NEW Alias(...)`,
-which constructs the aliased type. Like other declarations, an
-alias is usable before its declaration in the module, and a
-`PUBLIC TYPE` alias is reached from another module through its
-bound module name, as in `lib::Meters`, or bound into
-scope with `FROM lib IMPORT Meters`.
+A type alias is transparent, not a new type: the alias and
+its target are interchangeable, with no conversion. An alias
+to a structure or class is constructed with `NEW Alias(...)`.
+The rules are in [Types](../reference/types.md#type-aliases).
 
 ```freya run
 PRIVATE TYPE Scores = ARRAY OF integer
@@ -308,10 +296,8 @@ END FUNCTION main
 7
 ```
 
-An alias takes no type parameters of its own: write the concrete
-type it names, as in `TYPE IntegerScores = ARRAY OF integer`, not a generic
-alias over an element type. An alias also cannot name itself,
-directly or through other aliases or a container:
+An alias takes no type parameters of its own and cannot name
+itself, directly or through other aliases or a container:
 
 ```freya compile-error
 PRIVATE TYPE A = B
@@ -331,12 +317,11 @@ END FUNCTION main
 type alias 'A' is recursive
 ```
 
-See [Types](../reference/types.md#type-aliases) for the rules.
-
 Statements end at a newline; an expression may continue on the
 next line after an operator, inside brackets, or before a
 `.method` in a chain. Block comments use `/* ... */` and nest.
-There is no line comment.
+There is no line comment. See
+[Lexical structure](../reference/lexical.md#source-text).
 
 ---
 

@@ -96,21 +96,8 @@ and every nested structure field reachable from the
 boundary declares its own layout. A missing layout, on the
 outer structure or a nested one, is a compile error.
 
-- `REPRESENTATION(C)` is the C layout: declaration order,
-  natural field alignment, padding, and size rounded to the
-  strictest field alignment.
-- `REPRESENTATION(PACKED)` places fields sequentially with
-  alignment 1 and no padding, matching a packed C structure.
-- `REPRESENTATION(TRANSPARENT)` requires exactly one field
-  and crosses exactly as that field, representation and ABI
-  alike.
-
-Fields are scalar, `pointer`, or nested represented
-structures. String, container, class, dynamic, reference,
-function, and callback fields are rejected at the boundary,
-a generic structure is validated at its concrete
-instantiation, and a represented structure is at most 64
-bytes:
+The layout values and field rules are specified in
+[Annotations](../reference/annotations.md#representationc-representationpacked-and-representationtransparent):
 
 ```freya run
 ANNOTATIONS
@@ -171,7 +158,7 @@ Variadic arguments are scalar C types checked at the call, with C
 default promotions: `f32` promotes to `double`, and narrower integers
 travel in a 64-bit slot, so the declared format or signature must still
 match what the C function expects. Named arguments are not accepted at
-an foreign call. A `string` argument is borrowed for the call only; a
+a foreign call. A `string` argument is borrowed for the call only; a
 Freya string containing a NUL byte is a runtime error rather than a
 truncated C string. A `string` return is copied out of a borrowed `const
 char *` the C side keeps owning - it is never freed by Freya - and a
@@ -304,13 +291,13 @@ true
 
 The handle owns the closure until `release()`; dropping the
 handle does not release it, because C may still hold the
-pointer. A handle fills an foreign callback parameter
+pointer. A handle fills a foreign callback parameter
 directly, as above; it is not a Freya function value and
 cannot be assigned to, passed as, or returned as an
 `Function(IMMUTABLE VALUE ...) RETURNS IMMUTABLE VALUE T`. `release()` returns whether this call
 released it, and a released or wrong-thread invocation
 returns the default value to C instead of touching a dead
-heap. Passing a released handle to an foreign call is a
+heap. Passing a released handle to a foreign call is a
 runtime error. `UNSAFE cmp.pointer()` exposes the raw C
 function pointer for APIs that take `pointer`, and returns a
 null pointer after release. At most 32 callbacks are in
@@ -318,16 +305,8 @@ flight at once.
 
 ### Pointer operations
 
-`ffi::alloc(bytes)` returns zeroed memory the program owns
-and must release with `ffi::free`; sizes outside
-1 byte to 256 MiB are runtime errors. `ffi::pointer_add`,
-`ffi::read_integer` / `ffi::write_integer`,
-`ffi::read_float` / `ffi::write_float`, and
-`ffi::read_byte` / `ffi::write_byte` operate on `pointer`
-values; every one requires `UNSAFE`, and a null dereference is
-a runtime error, never a crash. `ffi::null()` and
-`ffi::is_null(p)` need no unsafe block. A wild non-null
-pointer remains the program's responsibility.
+Raw pointer operations are specified in
+[std/ffi](../stdlib/ffi.md).
 
 ## Declaring native functions in source
 
@@ -391,9 +370,8 @@ native function 'native_add' is not registered
 ## Embedding Freya in a C program
 
 The public header is `<Freya.h>`, and it is the entire
-public C API, like `Python.h`: the `freya_embed` Bazel target
-is the supported dependency, and the internal headers in the
-source tree are not installed and may change without notice.
+public C API. The internal headers in the source tree are
+not installed and may change without notice.
 An embedder creates a VM,
 registers native functions Freya code calls by name, loads
 source, and calls functions. Source may declare the same
@@ -443,8 +421,8 @@ int main(void) {
 }
 ```
 
-This program is `examples/embedding/main.c`, built and run in
-CI. The sandbox is explicit in `FreyaEmbedConfig`:
+This program is `examples/embedding/main.c`. The sandbox is
+explicit in `FreyaEmbedConfig`:
 
 - `capabilities` is a mask of `FREYA_EMBED_CAP_FILE`,
   `FREYA_EMBED_CAP_ENV`, `FREYA_EMBED_CAP_EXIT`,
@@ -533,11 +511,9 @@ supported API. The surface is:
 | `freya_embed_version` | Library version string. |
 | `FREYA_VERSION_MAJOR` / `MINOR` / `PATCH` | Header version macros. |
 
-Versioning follows semantic versioning: before 1.0, minor
-releases may break this API and patch releases do not; from
-1.0, breaking changes require a major release. The header
-version macros and `freya_embed_version` must agree in major
-and minor for a supported pairing.
+Versioning follows [Installing Freya](install.md#versioning-and-stability).
+The header version macros and `freya_embed_version` must
+agree in major and minor for a supported pairing.
 
 ---
 

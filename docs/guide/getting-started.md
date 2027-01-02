@@ -122,11 +122,9 @@ or `1 + (2.5 AS integer)`.
 ## Projects
 
 A project contains `deps.frey` (package name, version, and
-dependencies) and `build.frey` (declared targets).
-`freya new <name>` creates both, `src/main.frey`, and
-`tests/<name>_test.frey` in a new directory; bare `freya new`
-uses the current directory. See [Build system](build-system.md)
-and [Packages](packages.md).
+dependencies) and `build.frey` (declared targets), created by
+`freya new`; see [Command line reference](../cli.md#freya-new),
+[Build system](build-system.md), and [Packages](packages.md).
 
 ```sh
 freya new demo
@@ -138,8 +136,8 @@ freya doctor
 ```
 
 `freya build` checks the declared targets and produces no
-artifact. `freya doctor` prints the resolved standard library
-root, package store, registry, and `freya-lsp` binary.
+artifact. `freya doctor` reports the resolved install; see
+[Command line reference](../cli.md#freya-doctor).
 
 ## Where to go next
 
