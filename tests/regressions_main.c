@@ -270,6 +270,7 @@ void test_regression_285_tuple_enum_tail(void);
 void test_regression_286_get_or_provenance(void);
 void test_regression_287_value_or_provenance(void);
 void test_regression_288_tuple_spine_tail(void);
+void test_regression_289_map_and_then_provenance(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -542,5 +543,6 @@ int main(void) {
     RUN_TEST(test_regression_286_get_or_provenance);
     RUN_TEST(test_regression_287_value_or_provenance);
     RUN_TEST(test_regression_288_tuple_spine_tail);
+    RUN_TEST(test_regression_289_map_and_then_provenance);
     return UNITY_END();
 }

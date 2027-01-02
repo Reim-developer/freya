@@ -24,6 +24,22 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- A closure or dynamic value read out of a `Maybe` or
+  `Result` `map` or `and_then` result now splices at
+  the call site: the candidate search carries the
+  callback result for a present receiver - including a
+  callback returning its parameter or a `Some` or
+  `Success` wrapping it, whose parameter the receiver
+  payload fills - and the error payload for an absent
+  receiver, so the value a later `value_or` selects
+  guards beside the default instead of the default
+  guarding alone and every present call paying the
+  shared helper. The guard remains the authority: a
+  payload swapped for one no filling named
+  guard-misses into the shared path with exact
+  results, an absent receiver still never calls the
+  callback, and error and defer behavior is unchanged.
+
 - A closure or dynamic value read with an unfused
   `Maybe` or `Result` `value_or(default)` now splices
   at the call site: the candidate search merges the
