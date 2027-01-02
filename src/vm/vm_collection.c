@@ -948,6 +948,96 @@ static size_t retain_slots_with_tail(FreyaValue *slots,
     return fused;
 }
 
+/* One entry slot's slab plan for a collection clone:
+   every live slot at one offset is a tuple of one
+   length, or - at the value offset alone - a structure
+   of one declaration, so the clone lands those slots
+   on one fresh slab instead of a private field
+   allocation per entry. Kind is FREYA_TYPE_VOID when
+   the slot keeps the bulk retain. The slab fields and
+   tail are the allocation the clone fills, and fused
+   counts the tail slots taken so far. */
+typedef struct {
+    FreyaTypeKind kind;
+    const FreyaIrStructDecl *decl;
+    size_t fields;
+    size_t tail;
+    FreyaValue *slab_fields;
+    FreyaValue *tail_slots;
+    size_t fused;
+} CloneSlabPlan;
+
+/* Prescans the live slots at offset for a slab plan:
+   the first live slot names the shape, every live
+   slot must carry it, and the tail counts the range
+   and nested-enumeration fields across every slot
+   while the shape stays uniform. A single entry, a
+   zero-length tuple, a mixed shape, and a count past
+   the slab distance bound - the whole value_aux word
+   for a tuple, the low thirty-one bits under the
+   slab tag for a structure - keep the bulk retain. */
+static void clone_slab_prescan(const FreyaValue *entries,
+                               size_t used, size_t stride,
+                               size_t offset, size_t count,
+                               int allow_struct,
+                               CloneSlabPlan *plan) {
+    size_t i;
+    if (count < 2) {
+        return;
+    }
+    for (i = 0; i < used; i++) {
+        const FreyaValue *slot;
+        const FreyaValue *fields;
+        size_t j;
+        if (entry_is_tombstone(&entries[i * stride])) {
+            continue;
+        }
+        slot = &entries[i * stride + offset];
+        if (plan->kind == FREYA_TYPE_VOID) {
+            if (slot->kind == FREYA_TYPE_TUPLE &&
+                slot->tuple_length > 0) {
+                plan->kind = FREYA_TYPE_TUPLE;
+                plan->fields = slot->tuple_length;
+            } else if (allow_struct &&
+                       slot->kind == FREYA_TYPE_STRUCT) {
+                plan->kind = FREYA_TYPE_STRUCT;
+                plan->decl = slot->struct_decl;
+                plan->fields = plan->decl->fields.count;
+            } else {
+                return;
+            }
+        } else if (slot->kind != plan->kind ||
+                   (plan->kind == FREYA_TYPE_TUPLE
+                        ? slot->tuple_length != plan->fields
+                        : slot->struct_decl != plan->decl)) {
+            plan->kind = FREYA_TYPE_VOID;
+            plan->decl = NULL;
+            plan->fields = 0;
+            plan->tail = 0;
+            return;
+        }
+        fields = plan->kind == FREYA_TYPE_TUPLE
+                     ? slot->tuple_fields
+                     : slot->struct_fields;
+        for (j = 0; j < plan->fields; j++) {
+            if (freya_value_enum_tail_candidate(
+                    &fields[j])) {
+                plan->tail++;
+            }
+        }
+    }
+    if (plan->kind != FREYA_TYPE_VOID && plan->fields > 0 &&
+        count > (plan->kind == FREYA_TYPE_TUPLE
+                     ? (size_t)UINT32_MAX
+                     : (size_t)INT32_MAX) /
+                    plan->fields) {
+        plan->kind = FREYA_TYPE_VOID;
+        plan->decl = NULL;
+        plan->fields = 0;
+        plan->tail = 0;
+    }
+}
+
 /* A bare shallow clone of a collection spine: a fresh shell
    holding the same entries in insertion order, each retained.
    Elements follow their own form, so a SHARED element still
@@ -980,27 +1070,34 @@ static size_t retain_slots_with_tail(FreyaValue *slots,
    copy. The clone is named by nothing else until it
    returns, so a collection an allocating retain triggers
    cannot walk the copied slots, and the source keeps
-   every entry live until its retain lands. A map whose
-   values are structures of one declaration lands those
-   values on one fresh slab instead of a private field
-   allocation per value, as a structure array copy does:
-   two heap objects - the shell and the slab - however
-   many values the clone holds, every range or
-   nested-enumeration field fusing its payload slot into
-   the slab tail, the fields copied and retained entry
-   by entry at each value's own turn so the key-then-
-   value retain order is the order above. The slab is
-   new storage, never the source storage, so a write
-   through a value of the clone lands in the clone
-   alone;
-   the descriptors sit in the value slots and the slab
-   follows them, so growth, compaction, clear, and the
-   shared conversion move or release descriptors alone
-   and never repoint a field, and a value moved out by
-   remove or a replacing insert keeps the slab alive
-   through its own release. A mixed map, a single
-   value, and a count past the slab distance bound keep
-   the bulk retain.
+   every entry live until its retain lands. An entry
+   slot whose live values are tuples of one length -
+   a tuple key, a set element, a tuple value - or,
+   at the value slot, structures of one declaration
+   lands those values on one fresh slab of its own
+   instead of a private field allocation per entry,
+   as a tuple or structure array copy does: at most
+   three heap objects - the shell and one slab per
+   entry slot - however many entries the clone holds,
+   every range or nested-enumeration field fusing
+   its payload slot into its slab tail, the fields
+   copied and retained entry by entry at each slot's
+   own turn so the key-then-value retain order is
+   the order above. Each slab is new storage, never
+   the source storage, so a write through a value of
+   the clone lands in the clone alone and a key
+   hashes and compares by the same fields it carried
+   in the source; the descriptors sit in the entry
+   slots and the slabs follow them, so growth,
+   compaction, clear, and the shared conversion move
+   or release descriptors alone and never repoint a
+   field, and a value moved out by remove or a
+   replacing insert, or a key released by remove,
+   keeps its slab alive through its own release. A
+   mixed slot, a single entry, and a count past a
+   slab distance bound keep the bulk retain for
+   that slot, the other slot slabbing on its own
+   shape.
 
    The clone is sized for one entry past the source count.
    A clone exists to absorb a mutation - the copy-on-write
@@ -1021,9 +1118,8 @@ static FreyaValue collection_clone_spine(const FreyaValue *collection) {
     FreyaValue *entries;
     size_t at = 0;
     size_t i;
-    const FreyaIrStructDecl *slab_decl = NULL;
-    size_t slab_fields = 0;
-    size_t slab_tail = 0;
+    CloneSlabPlan plans[2];
+    memset(plans, 0, sizeof plans);
     if (!dense &&
         collection_bucket_count(collection) <= count * 8) {
         /* The shell is a mutable heap object behind the
@@ -1033,53 +1129,14 @@ static FreyaValue collection_clone_spine(const FreyaValue *collection) {
         used = count;
         dense = 1;
     }
-    if (collection->kind == FREYA_TYPE_MAP && count >= 2) {
-        /* The structure slab prescan: the first live
-           value names the declaration, every live value
-           must carry it, and the tail counts the range
-           and nested-enumeration fields across every
-           value, as in the snapshot. */
+    {
         const FreyaValue *prescan =
             collection_entries(collection);
-        int uniform = 1;
-        for (i = 0; uniform && i < used; i++) {
-            const FreyaValue *value;
-            if (entry_is_tombstone(&prescan[i * stride])) {
-                continue;
-            }
-            value = &prescan[i * stride + 1];
-            if (value->kind != FREYA_TYPE_STRUCT ||
-                (slab_decl != NULL &&
-                 value->struct_decl != slab_decl)) {
-                uniform = 0;
-                break;
-            }
-            slab_decl = value->struct_decl;
-        }
-        if (!uniform || slab_decl == NULL) {
-            slab_decl = NULL;
-        } else {
-            slab_fields = slab_decl->fields.count;
-            if (slab_fields > 0 &&
-                count > (size_t)INT32_MAX / slab_fields) {
-                slab_decl = NULL;
-            } else {
-                for (i = 0; i < used; i++) {
-                    const FreyaValue *value;
-                    size_t j;
-                    if (entry_is_tombstone(
-                            &prescan[i * stride])) {
-                        continue;
-                    }
-                    value = &prescan[i * stride + 1];
-                    for (j = 0; j < slab_fields; j++) {
-                        if (freya_value_enum_tail_candidate(
-                                &value->struct_fields[j])) {
-                            slab_tail++;
-                        }
-                    }
-                }
-            }
+        clone_slab_prescan(prescan, used, stride, 0, count,
+                           0, &plans[0]);
+        if (stride == 2) {
+            clone_slab_prescan(prescan, used, stride, 1,
+                               count, 1, &plans[1]);
         }
     }
     clone = collection_new_sized(collection->kind, count + 1, 1);
@@ -1107,35 +1164,60 @@ static FreyaValue collection_clone_spine(const FreyaValue *collection) {
         COLLECTION_INLINE_ENTRIES + at * stride;
     clone.array->items[COLLECTION_COUNT].integer_value =
         (int64_t)(((uint64_t)at << 32) | (uint32_t)at);
-    if (slab_decl != NULL) {
-        FreyaValue *fields = NULL;
-        FreyaValue *tail_slots = NULL;
-        size_t fused = 0;
+    if (plans[0].kind != FREYA_TYPE_VOID ||
+        plans[1].kind != FREYA_TYPE_VOID) {
         size_t dest = 0;
-        /* The descriptors overwrite the copied value
+        size_t offset;
+        /* The descriptors overwrite the copied entry
            slots; the source fields copy across entry
-           by entry below, each key retaining first and
-           the value fields retaining at the value's
+           by entry below, each slot retaining at its
            own turn, so the retain order is the bulk
            order and no source field pointer is read
-           after its descriptor lands. */
-        freya_value_struct_slab(slab_decl, at, slab_tail,
-                                entries + 1, stride,
-                                &fields, &tail_slots);
+           after its descriptor lands. The clone is
+           named by nothing else until it returns, so
+           a collection a slab allocation triggers
+           cannot walk the copied slots, and the
+           source keeps every entry live until its
+           retain lands. */
+        for (offset = 0; offset < stride; offset++) {
+            CloneSlabPlan *plan = &plans[offset];
+            if (plan->kind == FREYA_TYPE_TUPLE) {
+                freya_value_tuple_slab(
+                    plan->fields, at, plan->tail,
+                    entries + offset, stride,
+                    &plan->slab_fields, &plan->tail_slots);
+            } else if (plan->kind == FREYA_TYPE_STRUCT) {
+                freya_value_struct_slab(
+                    plan->decl, at, plan->tail,
+                    entries + offset, stride,
+                    &plan->slab_fields, &plan->tail_slots);
+            }
+        }
         for (i = 0; i < used; i++) {
             if (entry_is_tombstone(&source[i * stride])) {
                 continue;
             }
-            retain_slots_in_place(&entries[dest * stride],
-                                  1);
-            if (slab_fields > 0) {
-                memcpy(fields + dest * slab_fields,
-                       source[i * stride + 1].struct_fields,
-                       slab_fields * sizeof *fields);
-                fused = retain_slots_with_tail(
-                    fields + dest * slab_fields,
-                    slab_fields, tail_slots, slab_tail,
-                    fused);
+            for (offset = 0; offset < stride; offset++) {
+                CloneSlabPlan *plan = &plans[offset];
+                if (plan->kind == FREYA_TYPE_VOID) {
+                    retain_slots_in_place(
+                        &entries[dest * stride + offset], 1);
+                } else if (plan->fields > 0) {
+                    const FreyaValue *slot =
+                        &source[i * stride + offset];
+                    memcpy(plan->slab_fields +
+                               dest * plan->fields,
+                           plan->kind == FREYA_TYPE_TUPLE
+                               ? slot->tuple_fields
+                               : slot->struct_fields,
+                           plan->fields *
+                               sizeof *plan->slab_fields);
+                    plan->fused = retain_slots_with_tail(
+                        plan->slab_fields +
+                            dest * plan->fields,
+                        plan->fields, plan->tail_slots,
+                        plan->tail, plan->fused);
+                }
             }
             dest++;
         }
