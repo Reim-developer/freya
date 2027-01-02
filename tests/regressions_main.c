@@ -283,6 +283,7 @@ void test_regression_297_factory_frame_elimination(void);
 void test_regression_298_struct_array_slab(void);
 void test_regression_299_defer_body_splice(void);
 void test_regression_300_map_struct_slab(void);
+void test_regression_301_entries_struct_slab(void);
 
 int main(void) {
     /* Unbuffered so a hung or crashed test names itself in
@@ -568,5 +569,6 @@ int main(void) {
     RUN_TEST(test_regression_298_struct_array_slab);
     RUN_TEST(test_regression_299_defer_body_splice);
     RUN_TEST(test_regression_300_map_struct_slab);
+    RUN_TEST(test_regression_301_entries_struct_slab);
     return UNITY_END();
 }

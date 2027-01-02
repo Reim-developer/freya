@@ -2111,16 +2111,30 @@ static FreyaValue collection_snapshot(const FreyaValue *receiver,
    instead of a tuple allocation per entry on top of the
    array, and a range or nested-enumeration key or value
    fuses its payload slot into the slab tail instead of
-   retaining behind a private slot per entry. The entry
-   slots copy into the slab in bulk - one
+   retaining behind a private slot per entry. Values that
+   are structures of one declaration land on a second slab
+   of their own instead of a private field allocation per
+   value, as a values snapshot and a map clone land them:
+   three heap objects however many entries the snapshot
+   holds, the descriptors strided into the tuple fields,
+   every range or nested-enumeration field fusing into
+   the structure slab tail, the fields copied and retained
+   entry by entry at each value's own turn. Both slabs are
+   new storage, never the source storage, so a place write
+   through the snapshot lands in the snapshot alone, and a
+   tuple moved out by pop or remove keeps both slabs alive
+   through its own release, the last sibling pooling each.
+   The entry slots copy into the tuple slab in bulk - one
    memcpy for a dense map, a pair gather over tombstones -
    and retain in place in the same key-then-value order
    the per-entry tuples retained them, scalars untouched
    in the copy; the snapshot is named by nothing else
    until it returns, so a collection an allocating retain
    triggers cannot walk the copied fields, and the map
-   keeps every entry live until its retain lands. A count
-   past the slab distance bound - a map past two billion
+   keeps every entry live until its retain lands. A mixed
+   value shape, a single entry, and a count past either
+   slab distance bound keep the bulk retain, and a count
+   past the tuple slab bound - a map past two billion
    entries, over 128 GiB of entry slots - keeps the
    per-entry tuples. */
 static FreyaValue collection_entries_snapshot(
@@ -2130,6 +2144,10 @@ static FreyaValue collection_entries_snapshot(
     size_t at = 0;
     size_t i;
     size_t tail = 0;
+    size_t struct_tail = 0;
+    size_t slab_fields = 0;
+    const FreyaIrStructDecl *slab_decl = NULL;
+    int uniform = count >= 2;
     FreyaValue *fields = NULL;
     FreyaValue *tail_slots = NULL;
     FreyaValue result;
@@ -2153,16 +2171,46 @@ static FreyaValue collection_entries_snapshot(
         return result;
     }
     for (i = 0; i < used; i++) {
+        const FreyaValue *value;
         if (entry_is_tombstone(&source[i * 2])) {
             continue;
         }
         if (freya_value_enum_tail_candidate(&source[i * 2])) {
             tail++;
         }
-        if (freya_value_enum_tail_candidate(
-                &source[i * 2 + 1])) {
+        value = &source[i * 2 + 1];
+        if (freya_value_enum_tail_candidate(value)) {
             tail++;
         }
+        /* The structure slab prescan, as in the clone
+           spine: the first live value names the
+           declaration, every live value must carry it,
+           and the tail counts the range and
+           nested-enumeration fields across every value
+           while the shape stays uniform. */
+        if (uniform) {
+            size_t j;
+            if (value->kind != FREYA_TYPE_STRUCT ||
+                (slab_decl != NULL &&
+                 value->struct_decl != slab_decl)) {
+                uniform = 0;
+                slab_decl = NULL;
+                struct_tail = 0;
+            } else {
+                slab_decl = value->struct_decl;
+                slab_fields = slab_decl->fields.count;
+                for (j = 0; j < slab_fields; j++) {
+                    if (freya_value_enum_tail_candidate(
+                            &value->struct_fields[j])) {
+                        struct_tail++;
+                    }
+                }
+            }
+        }
+    }
+    if (slab_decl != NULL && slab_fields > 0 &&
+        count > (size_t)INT32_MAX / slab_fields) {
+        slab_decl = NULL;
     }
     result = freya_value_tuple_array(count, 2, tail, count,
                                      &fields, &tail_slots);
@@ -2181,8 +2229,48 @@ static FreyaValue collection_entries_snapshot(
             at++;
         }
     }
-    retain_slots_with_tail(fields, count * 2, tail_slots,
-                           tail, 0);
+    if (slab_decl != NULL) {
+        FreyaValue *slab_slots = NULL;
+        FreyaValue *struct_tail_slots = NULL;
+        size_t fused_key = 0;
+        size_t fused_field = 0;
+        size_t dest = 0;
+        /* The descriptors overwrite the copied value
+           slots; the source fields copy across entry
+           by entry below, each key retaining first and
+           the value fields retaining at the value's
+           own turn, so the retain order is the bulk
+           order and no source field pointer is read
+           after its descriptor lands, as in the clone
+           spine. A structure value is never a tuple
+           tail candidate, so the tuple tail holds key
+           payloads alone. */
+        freya_value_struct_slab(slab_decl, count,
+                                struct_tail, fields + 1, 2,
+                                &slab_slots,
+                                &struct_tail_slots);
+        for (i = 0; i < used; i++) {
+            if (entry_is_tombstone(&source[i * 2])) {
+                continue;
+            }
+            fused_key = retain_slots_with_tail(
+                &fields[dest * 2], 1, tail_slots, tail,
+                fused_key);
+            if (slab_fields > 0) {
+                memcpy(slab_slots + dest * slab_fields,
+                       source[i * 2 + 1].struct_fields,
+                       slab_fields * sizeof *slab_slots);
+                fused_field = retain_slots_with_tail(
+                    slab_slots + dest * slab_fields,
+                    slab_fields, struct_tail_slots,
+                    struct_tail, fused_field);
+            }
+            dest++;
+        }
+    } else {
+        retain_slots_with_tail(fields, count * 2,
+                               tail_slots, tail, 0);
+    }
     return result;
 }
 
