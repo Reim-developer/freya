@@ -55,15 +55,32 @@
    callee frame would have released, before its cleanup, at the
    matching DEFER_RUN and on the frame error unwind alike; the
    splice counts in the shared depth while it runs, because the
-   cleanup call enters at the callee depth. At a DEFER_RUN the
+   cleanup call enters at the callee depth. A cleanup
+   registration in a synchronous chain whose synthesized
+   lambda captures at most FREYA_DEFER_INLINE_CAPTURES
+   values registers with its captures inline in the defer
+   record: the flagged MAKE_CLOSURE writes the record
+   directly and the DEFER_PUSH after it emits nothing, so
+   no closure allocates and no helper registers it; a
+   queued finalizer or a full record array takes the
+   shared registration helper, which drains and grows
+   exactly as the closure creation and push helpers did.
+   At a DEFER_RUN the
    proven abstract defer stack names the cleanups the run pops,
    and the eligible prefix of the batch splices in reverse
-   registration order - watermark release, record discard, and
-   guarded closure splice per cleanup - above the operand the
+   registration order - watermark release, record discard
+   binding the inline captures (or the closure operand of
+   a closure-form record, through the guarded splice) per
+   cleanup - above the operand the
    run preserves, with the rest of the batch on the segment
    record run; a cleanup error or exit leaves the remaining
    records for the frame error unwind, suppressed under the
-   first outcome as on the VM. A generator or
+   first outcome as on the VM. A record the splice does
+   not consume - the segment run, the error unwind, a
+   suspended frame pack - materializes its closure there,
+   so capture modes, aliasing, finalizer order, and error
+   suppression are the closure form's everywhere. A
+   generator or
    asynchronous frame in the splice chain keeps a defer body in
    its own frame: the chain frame suspends with its records
    packed against the saved stack, which names no segment. A
@@ -1190,6 +1207,44 @@ static void callee_plan_free(CalleePlan *plan) {
     memset(plan, 0, sizeof *plan);
 }
 
+/* Whether the MAKE_CLOSURE at make_offset, immediately
+   followed by the DEFER_PUSH at push_offset, registers a
+   proven-local cleanup whose captures fit the record
+   inline: the synthesized cleanup lambda never escapes
+   the record, so the closure it would allocate has the
+   record as its only consumer. The cleanup is a
+   synchronous arity-zero body whose capture count matches
+   the creation operand and fits the inline bound, the
+   watermark names a local of this chunk, the proven
+   operand depth holds the captures, and no jump lands on
+   the push - landing there would see the closure operand
+   the flagged registration never built, where landing on
+   the creation itself sees the captures exactly as the
+   unflagged sequence does. */
+static int defer_register_site(
+    const FreyaCompiledProgram *program,
+    const FreyaCompiledFunction *caller, size_t make_offset,
+    size_t push_offset, int32_t depth,
+    const uint8_t *jump_target) {
+    const FreyaChunk *chunk = &caller->chunk;
+    uint16_t cleanup = freya_jit_read_u16(chunk, make_offset + 1);
+    uint16_t captures =
+        freya_jit_read_u16(chunk, make_offset + 3);
+    const FreyaCompiledFunction *fn;
+    if (jump_target == NULL || jump_target[push_offset] ||
+        captures > FREYA_DEFER_INLINE_CAPTURES ||
+        depth < (int32_t)captures ||
+        cleanup >= program->function_count ||
+        freya_jit_read_u16(chunk, push_offset + 1) >
+            caller->max_locals) {
+        return 0;
+    }
+    fn = &program->functions[cleanup];
+    return fn->capture_count == captures && fn->arity == 0 &&
+           !fn->is_generator && !fn->is_async && !fn->is_foreign &&
+           !fn->is_native;
+}
+
 static int inline_callees(const FreyaCompiledProgram *program,
                           size_t function_index,
                           size_t caller_max_stack, int general,
@@ -1504,7 +1559,7 @@ void freya_jit_inlined_free(FreyaJitInlined *inlined) {
    right before the push and it is a synchronous arity
    zero body inside the splice size, locals, and capture
    bounds, exactly as a guarded closure candidate. The
-   generated sequence loads each discarded closure above
+   generated sequence binds each discarded record above
    the operand the run preserves, exactly as the single
    cleanup sequence did, so a run splices only at operand
    depth zero, or at depth one when the batch is a single
@@ -1778,11 +1833,26 @@ static int inline_callees(const FreyaCompiledProgram *program,
        abstract defer stack proof in defer_run_plans names
        the eligible cleanups each run pops, and the
        generated sequence releases each watermark's locals,
-       discards each record into a scratch local, and calls
-       each closure through the guarded splice in reverse
+       discards each record binding its inline captures (or
+       its closure through the guarded splice) in reverse
        registration order, so no cleanup pays a frame. Any
        other defer shape keeps the segment record run. */
     DeferRunPlan *defer_plans = NULL;
+    /* Proven-local cleanup registration (defer_register_site):
+       jump targets in this chunk, whether the splice chain
+       is synchronous throughout, and the previous ordinary
+       instruction the loop copied, so a MAKE_CLOSURE and
+       the DEFER_PUSH right after it flag as one
+       registration. A generator or asynchronous frame in
+       the chain keeps the closure registration: such a
+       body never transforms, and a defer body never
+       splices into one, so its cleanups keep the
+       suspended-frame registration they already had. */
+    uint8_t *jump_target = NULL;
+    int defer_register_ok = 0;
+    size_t prev_ordinary_ip = SIZE_MAX;
+    size_t prev_ordinary_emit = SIZE_MAX;
+    int32_t prev_ordinary_depth = -1;
     FreyaJitCandidates candidates;
     memset(&candidates, 0, sizeof candidates);
     memset(out, 0, sizeof *out);
@@ -1827,6 +1897,47 @@ static int inline_callees(const FreyaCompiledProgram *program,
         defer_plans = defer_run_plans(program, caller,
                                       caller_depths, chain,
                                       chain_len);
+        defer_register_ok = !caller->is_generator &&
+                            !caller->is_async &&
+                            caller->max_locals <= 65534 &&
+                            chunk->count > 0;
+        for (link = 0; defer_register_ok && link < chain_len;
+             link++) {
+            if (chain[link] >= program->function_count ||
+                program->functions[chain[link]].is_generator ||
+                program->functions[chain[link]].is_async) {
+                defer_register_ok = 0;
+            }
+        }
+        if (defer_register_ok) {
+            size_t scan = 0;
+            jump_target = (uint8_t *)calloc(chunk->count, 1);
+            if (jump_target == NULL) {
+                defer_register_ok = 0;
+            }
+            while (defer_register_ok && scan < chunk->count) {
+                FreyaOpcode scan_opcode =
+                    (FreyaOpcode)chunk->code[scan];
+                size_t scan_length =
+                    freya_bytecode_instruction_length(chunk,
+                                                      scan);
+                if (scan_length == 0 ||
+                    scan + scan_length > chunk->count) {
+                    defer_register_ok = 0;
+                    break;
+                }
+                if (freya_opcode_is_jump(scan_opcode)) {
+                    int64_t target =
+                        (int64_t)scan + (int64_t)scan_length +
+                        freya_jit_read_i32(chunk, scan + 1);
+                    if (target >= 0 &&
+                        target < (int64_t)chunk->count) {
+                        jump_target[target] = 1;
+                    }
+                }
+                scan += scan_length;
+            }
+        }
         /* Count the sites the loop below can splice, with
            the same candidate and depth conditions, so the
            budget share of a guarded chain knows how many
@@ -2039,7 +2150,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     site_used +=
                         3 * (caller->max_locals -
                              defer_plan->steps[step].watermark) +
-                        13;
+                        10;
                 }
             }
             if (is_guarded) {
@@ -2166,8 +2277,8 @@ static int inline_callees(const FreyaCompiledProgram *program,
                 /* A map or and_then callback binds past
                    the receiver and callback scratch locals,
                    so its body cannot name them. A deferred
-                   cleanup binds past the scratch local the
-                   discarded closure lands in. */
+                   cleanup binds past the scratch local its
+                   discard site names. */
                 size_t base = caller->max_locals +
                               (is_core_map ? 2
                                : is_defer_run ? 1
@@ -2298,11 +2409,15 @@ static int inline_callees(const FreyaCompiledProgram *program,
                    relocation key on. A deferred cleanup run
                    is generated the same way: the prefix
                    releases the watermark locals in reverse
-                   order, discards the record into the
-                   scratch local (inline_check 13), and loads
-                   the closure for the guarded splice, whose
-                   guard miss calls it through the shared
-                   helper exactly as the record run would.
+                   order and discards the record
+                   (inline_check 13), binding an inline
+                   record's captures straight into the
+                   cleanup locals and landing past the
+                   flagged call, or putting a closure
+                   record's closure on the operand stack for
+                   the guarded splice, whose guard miss
+                   calls it through the shared helper
+                   exactly as the record run would.
                    The first prefix instruction is the caller
                    instruction jumps to the DEFER_RUN land
                    on. */
@@ -2333,7 +2448,6 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     }
                     {
                         uint8_t discard[3];
-                        uint8_t load[3];
                         size_t at = builder.count;
                         discard[0] =
                             (uint8_t)FREYA_OPCODE_DEFER_RUN;
@@ -2351,23 +2465,27 @@ static int inline_callees(const FreyaCompiledProgram *program,
                             builder.caller_insn[at] = 1;
                             defer_first = 0;
                         }
+                        /* The discard site names the cleanup
+                           locals the inline captures bind
+                           into (past the scratch local), the
+                           cleanup and its capture count for
+                           the record form check, and whether
+                           the body counts in the shared
+                           depth, exactly as the flagged call
+                           site below records them. */
                         builder.inline_check[at] = 13;
+                        builder.sites[at].candidate =
+                            (int32_t)callee_index;
+                        builder.sites[at].captures =
+                            (uint32_t)callee->capture_count;
                         builder.sites[at].base =
-                            (uint32_t)caller->max_locals;
-                        load[0] =
-                            (uint8_t)FREYA_OPCODE_LOAD_RAW_LOCAL;
-                        load[1] = (uint8_t)(
-                            caller->max_locals & 0xff);
-                        load[2] = (uint8_t)(
-                            caller->max_locals >> 8);
-                        if (!builder_emit(
-                                &builder, load, 3,
-                                (uint32_t)function_index,
-                                (uint32_t)ip, run_depth)) {
-                            free(offset_map);
-                            callee_plan_free(&plan);
-                            goto fail;
-                        }
+                            (uint32_t)(caller->max_locals + 1);
+                        builder.sites[at].nested =
+                            plan.has_nested ||
+                                    chunk_has_defer(
+                                        callee_chunk)
+                                ? 1
+                                : 0;
                     }
                 }
                 flagged_offset = builder.count;
@@ -2703,7 +2821,9 @@ static int inline_callees(const FreyaCompiledProgram *program,
                         if (!failed && general &&
                             cop == FREYA_OPCODE_DEFER_PUSH &&
                             builder.inline_check[emit_offset] !=
-                                12) {
+                                12 &&
+                            builder.inline_check[emit_offset] !=
+                                15) {
                             /* Flag the push with its segment:
                                the inline base and the callee
                                locals count bound the locals
@@ -2714,7 +2834,11 @@ static int inline_callees(const FreyaCompiledProgram *program,
                                instruction) and takes the same
                                segment; an inner splice's push
                                already carries its flag and
-                               rebased site above. */
+                               rebased site above, and a
+                               proven-local registration's push
+                               (15) already registered at its
+                               flagged creation, whose site the
+                               carry above rebased. */
                             builder.inline_check[emit_offset] = 12;
                             builder.sites[emit_offset].base =
                                 (uint32_t)base;
@@ -2861,8 +2985,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
                        miss helper call land here with the
                        cleanup result above the operands the
                        batch preserved. Drop it and release
-                       the scratch local that held the
-                       discarded closure, restoring the
+                       the scratch local, restoring the
                        run depth and the inline area
                        invariant before the next cleanup. */
                     uint8_t pop[1];
@@ -3029,7 +3152,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
                     inlined_bytes +=
                         3 * (caller->max_locals -
                              defer_plan->steps[step].watermark) +
-                        13;
+                        10;
                 }
                 ip += length;
                 continue;
@@ -3055,11 +3178,50 @@ static int inline_callees(const FreyaCompiledProgram *program,
                 goto fail;
             }
             builder.caller_insn[emit_offset] = 1;
+            /* A proven-local cleanup registration: the
+               MAKE_CLOSURE copied just before this
+               DEFER_PUSH flags as the record write and the
+               push as already performed, so the cleanup
+               allocates no closure and pays no registration
+               helper. The site names the segment this
+               chunk's locals form; a nested copy rebases
+               its base into the merged frame. Counting the
+               registration as a site keeps the transform
+               when no run in the chunk splices, so a
+               segment-run cleanup still registers inline
+               and materializes its closure at the run. */
+            if (defer_register_ok &&
+                opcode == FREYA_OPCODE_DEFER_PUSH &&
+                prev_ordinary_ip != SIZE_MAX &&
+                prev_ordinary_ip + 5 == ip &&
+                (FreyaOpcode)chunk->code[prev_ordinary_ip] ==
+                    FREYA_OPCODE_MAKE_CLOSURE &&
+                defer_register_site(program, caller,
+                                    prev_ordinary_ip, ip,
+                                    prev_ordinary_depth,
+                                    jump_target)) {
+                builder.inline_check[prev_ordinary_emit] = 14;
+                builder.sites[prev_ordinary_emit].candidate =
+                    (int32_t)freya_jit_read_u16(
+                        chunk, prev_ordinary_ip + 1);
+                builder.sites[prev_ordinary_emit].captures =
+                    freya_jit_read_u16(chunk,
+                                       prev_ordinary_ip + 3);
+                builder.sites[prev_ordinary_emit].base = 0;
+                builder.sites[prev_ordinary_emit].aux =
+                    (uint32_t)caller->max_locals;
+                builder.inline_check[emit_offset] = 15;
+                sites++;
+            }
+            prev_ordinary_ip = ip;
+            prev_ordinary_emit = emit_offset;
+            prev_ordinary_depth = depth;
         }
         ip += length;
     }
     freya_jit_candidates_free(&candidates);
     free(defer_plans);
+    free(jump_target);
     if (sites == 0) {
         builder_free(&builder);
         free(constants);
@@ -3151,6 +3313,7 @@ static int inline_callees(const FreyaCompiledProgram *program,
 fail:
     freya_jit_candidates_free(&candidates);
     free(defer_plans);
+    free(jump_target);
     builder_free(&builder);
     free(constants);
     free(constant_ptrs);

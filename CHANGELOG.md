@@ -328,8 +328,13 @@ the current forms.
   rebases into the inline locals, and the eligible
   cleanups a run site pops splice there in reverse
   registration order instead of entering a cleanup
-  frame each. Cleanup order on normal, return,
-  break, continue, and error paths, finalizer order,
+  frame each. A cleanup capturing at most four values
+  registers with its captures inline in the defer
+  record instead of allocating a closure for the
+  synthesized cleanup lambda, and the spliced run binds
+  those captures directly. Cleanup order on normal,
+  return, break, continue, and error paths, finalizer
+  order,
   error spans, exit status, and the recursion limit
   are unchanged. A generator or asynchronous body
   carrying `DEFER` keeps its suspended-frame cleanup

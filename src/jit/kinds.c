@@ -756,7 +756,16 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
     case FREYA_OPCODE_JUMP_IF_FALSE:
     case FREYA_OPCODE_YIELD:
     case FREYA_OPCODE_RETURN:
+        return general_pop(infer, state, depth, NULL);
     case FREYA_OPCODE_DEFER_PUSH:
+        if (infer->inline_check != NULL &&
+            infer->inline_check[offset] == 15) {
+            /* The flagged registration at the creation
+               before this push already consumed the
+               captures into the record; the push itself
+               moves nothing. */
+            return 1;
+        }
         return general_pop(infer, state, depth, NULL);
     case FREYA_OPCODE_DEFER_RUN:
         /* The cleanups release the segment locals at or
@@ -780,6 +789,21 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
                     state[slot] = (uint8_t)FREYA_KIND_CONFLICT;
                 }
             }
+        }
+        if (infer->inline_check != NULL &&
+            infer->inline_check[offset] == 13) {
+            /* The generated discard binds the record above
+               the preserved operand: an inline record's
+               captures land in the cleanup locals (unproven
+               above, exactly as a closure splice binds
+               them) and a closure record's closure stands
+               on the operand stack for the flagged splice
+               after it, which consumes it. Modeling the
+               closure operand keeps the depth and the
+               operand kinds the body sees exact on both
+               forms. */
+            return general_push(infer, state, depth,
+                                (uint8_t)FREYA_TYPE_FUNCTION);
         }
         return 1;
     case FREYA_OPCODE_DUP:
@@ -1275,6 +1299,13 @@ static int general_transfer(GeneralInfer *infer, size_t offset,
         uint16_t captures = freya_jit_read_u16(chunk, offset + 3);
         if (!general_pop_n(infer, state, depth, captures)) {
             return 0;
+        }
+        if (infer->inline_check != NULL &&
+            infer->inline_check[offset] == 14) {
+            /* Proven-local cleanup registration: the
+               captures move into the defer record inline
+               and no closure value is built. */
+            return 1;
         }
         return general_push(infer, state, depth,
                             (uint8_t)FREYA_TYPE_FUNCTION);

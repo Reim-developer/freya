@@ -148,6 +148,10 @@ static void vm_init(FreyaVm *vm, FreyaArena *arena,
     vm->jit_ctx.gc_roots_ptr = freya_gc_roots_count();
     vm->jit_ctx.gc_threshold_ptr = freya_gc_root_threshold();
     vm->jit_ctx.sort_guard_ptr = (void **)&vm->sort_guard;
+    vm->jit_ctx.defers_ptr = (void **)&vm->defers;
+    vm->jit_ctx.defer_count_ptr = &vm->defer_count;
+    vm->jit_ctx.defer_capacity_ptr = &vm->defer_capacity;
+    vm->jit_ctx.frame_count_ptr = &vm->frame_count;
 }
 
 /* Runs one zero-argument entry function (main, a test, setup, or

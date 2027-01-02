@@ -799,6 +799,225 @@ static void emit_closure_inline(Gen *gen, const FreyaChunk *chunk,
     patch_here(gen, done);
 }
 
+/* Proven-local cleanup registration at a flagged
+   MAKE_CLOSURE (inline_check 14, proof in inline.c): the
+   captures stand on the operand stack in capture order
+   and move into the defer record inline, so no closure
+   allocates and no helper registers the cleanup. The
+   record fields are the segment push helper's: the
+   watermark operand of the DEFER_PUSH after the creation,
+   the segment end the site names, the operand base below
+   the captures, and the frame count as owner. A queued
+   finalizer or a full record array takes the shared
+   registration helper, which drains and grows exactly as
+   the closure creation and push helpers did; its failure
+   leaves the captures on the operand stack unregistered.
+   The flagged DEFER_PUSH after the creation emits
+   nothing. */
+static void emit_defer_register(Gen *gen, const FreyaChunk *chunk,
+                                size_t offset, size_t locals,
+                                long depth,
+                                const FreyaJitInlined *inlined) {
+    const FreyaJitInlineSite *site = &inlined->sites[offset];
+    uint16_t watermark = freya_jit_read_u16(chunk, offset + 6);
+    size_t segment_end = site->base + site->aux;
+    size_t operand_base = locals + (size_t)depth - site->captures;
+    size_t helper[2];
+    size_t done;
+    size_t i;
+    int word;
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x38);
+    /* mov rax, [rbx+56] (finalizers pointer) */
+    EMIT(gen, 0x48, 0x83, 0x38, 0x00);
+    /* cmp qword [rax], 0 */
+    helper[0] = emit_jcc(gen, 0x85); /* jne helper */
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x60);
+    /* mov rax, [rbx+96] (defer count pointer) */
+    EMIT(gen, 0x48, 0x8b, 0x08); /* mov rcx, [rax] */
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x68);
+    /* mov rax, [rbx+104] (defer capacity pointer) */
+    EMIT(gen, 0x48, 0x3b, 0x08); /* cmp rcx, [rax] */
+    helper[1] = emit_jcc(gen, 0x83); /* jae helper (full) */
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x58);
+    /* mov rax, [rbx+88] (defers pointer) */
+    EMIT(gen, 0x48, 0x8b, 0x00); /* mov rax, [rax] */
+    EMIT(gen, 0x48, 0x69, 0xc9); /* imul rcx, rcx, record */
+    freya_emit_u32(&gen->code, FREYA_JIT_DEFER_RECORD_SIZE);
+    EMIT(gen, 0x48, 0x8d, 0x14, 0x08);
+    /* lea rdx, [rax+rcx] (the new record) */
+    EMIT(gen, 0x31, 0xc0); /* xor eax, eax */
+    EMIT(gen, 0x48, 0x89, 0x02);       /* mov [rdx], rax */
+    EMIT(gen, 0x48, 0x89, 0x42, 0x08); /* mov [rdx+8], rax */
+    EMIT(gen, 0x48, 0x89, 0x42, 0x10); /* mov [rdx+16], rax */
+    EMIT(gen, 0x48, 0x89, 0x42, 0x18); /* mov [rdx+24], rax */
+    EMIT(gen, 0x48, 0xc7, 0x42,
+         FREYA_JIT_DEFER_WATERMARK_OFFSET);
+    freya_emit_u32(&gen->code, watermark);
+    EMIT(gen, 0x48, 0xc7, 0x42,
+         FREYA_JIT_DEFER_LOCALS_END_OFFSET);
+    freya_emit_u32(&gen->code, (uint32_t)segment_end);
+    EMIT(gen, 0x48, 0xc7, 0x42,
+         FREYA_JIT_DEFER_OPERAND_BASE_OFFSET);
+    freya_emit_u32(&gen->code, (uint32_t)operand_base);
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x70);
+    /* mov rax, [rbx+112] (frame count pointer) */
+    EMIT(gen, 0x48, 0x8b, 0x00); /* mov rax, [rax] */
+    EMIT(gen, 0x48, 0x89, 0x42, FREYA_JIT_DEFER_OWNER_OFFSET);
+    /* mov [rdx+56], rax */
+    EMIT(gen, 0xc7, 0x42, FREYA_JIT_DEFER_CLEANUP_OFFSET);
+    freya_emit_u32(&gen->code, (uint32_t)site->candidate);
+    EMIT(gen, 0xc7, 0x42, FREYA_JIT_DEFER_CAPTURE_COUNT_OFFSET);
+    freya_emit_u32(&gen->code, site->captures);
+    for (i = 0; i < site->captures; i++) {
+        for (word = 0; word < 4; word++) {
+            EMIT(gen, 0x49, 0x8b, 0x84, 0x24);
+            /* mov rax, [r12+disp] */
+            freya_emit_u32(
+                &gen->code,
+                (uint32_t)(0 - (int32_t)((site->captures - i) *
+                                         32) +
+                           word * 8));
+            EMIT(gen, 0x48, 0x89, 0x82);
+            /* mov [rdx+disp], rax */
+            freya_emit_u32(
+                &gen->code,
+                (uint32_t)(FREYA_JIT_DEFER_CAPTURES_OFFSET +
+                           i * 32 + (size_t)word * 8));
+        }
+    }
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x60);
+    /* mov rax, [rbx+96] (defer count pointer) */
+    EMIT(gen, 0x48, 0xff, 0x00); /* inc qword [rax] */
+    if (site->captures > 0) {
+        EMIT(gen, 0x49, 0x81, 0xec); /* sub r12, captures */
+        freya_emit_u32(&gen->code, site->captures * 32);
+    }
+    done = emit_jmp(gen);
+    patch_here(gen, helper[0]);
+    patch_here(gen, helper[1]);
+    emit_helper_call(
+        gen, (uintptr_t)&freya_jit_op_defer_register,
+        (uint64_t)(uint32_t)site->candidate |
+            ((uint64_t)site->captures << 16) |
+            ((uint64_t)watermark << 32) |
+            ((uint64_t)segment_end << 48),
+        offset, locals, depth);
+    patch_here(gen, done);
+}
+
+/* The popped top defer record's address in rcx (or rsi
+   when to_rsi), recomputed from the context each time so
+   no record pointer rides across a retain or release
+   call: the count already names the record's index. */
+static void emit_defer_record_ptr(Gen *gen, int to_rsi,
+                                  size_t disp) {
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x58);
+    /* mov rax, [rbx+88] (defers pointer) */
+    EMIT(gen, 0x48, 0x8b, 0x00); /* mov rax, [rax] */
+    if (to_rsi) {
+        EMIT(gen, 0x48, 0x89, 0xc6); /* mov rsi, rax */
+        EMIT(gen, 0x48, 0x8b, 0x43, 0x60);
+        /* mov rax, [rbx+96] (defer count pointer) */
+        EMIT(gen, 0x48, 0x8b, 0x00); /* mov rax, [rax] */
+        EMIT(gen, 0x48, 0x69, 0xc0); /* imul rax, rax, record */
+        freya_emit_u32(&gen->code, FREYA_JIT_DEFER_RECORD_SIZE);
+        EMIT(gen, 0x48, 0x8d, 0xb4, 0x06);
+        /* lea rsi, [rsi+rax+disp] */
+        freya_emit_u32(&gen->code, (uint32_t)disp);
+    } else {
+        EMIT(gen, 0x48, 0x89, 0xc1); /* mov rcx, rax */
+        EMIT(gen, 0x48, 0x8b, 0x43, 0x60);
+        /* mov rax, [rbx+96] (defer count pointer) */
+        EMIT(gen, 0x48, 0x8b, 0x00); /* mov rax, [rax] */
+        EMIT(gen, 0x48, 0x69, 0xc0); /* imul rax, rax, record */
+        freya_emit_u32(&gen->code, FREYA_JIT_DEFER_RECORD_SIZE);
+        EMIT(gen, 0x48, 0x8d, 0x8c, 0x01);
+        /* lea rcx, [rcx+rax+disp] */
+        freya_emit_u32(&gen->code, (uint32_t)disp);
+    }
+}
+
+/* Deferred cleanup discard at a generated DEFER_RUN
+   (inline_check 13, proof in inline.c): drain queued
+   finalizers first, exactly as the discard helper did,
+   so a drain failure leaves the record registered for
+   the error unwind. Then pop the top record: an inline
+   record binds its captures as retained copies into the
+   cleanup locals and releases the record captures,
+   exactly the binding and closure release the guarded
+   splice performs, checks the shared depth limit, counts
+   the body in the depth when nested, and lands past the
+   flagged call on the cleanup body; a closure record
+   puts its closure on the operand stack and falls into
+   the flagged guarded splice after the discard, whose
+   guard miss calls it through the shared helper. */
+static void emit_defer_discard(Gen *gen, size_t offset,
+                               size_t locals, long depth,
+                               const FreyaJitInlined *inlined) {
+    const FreyaJitInlineSite *site = &inlined->sites[offset];
+    size_t closure_form;
+    size_t i;
+    int word;
+    {
+        size_t skip_drain;
+        EMIT(gen, 0x48, 0x8b, 0x43, 0x38);
+        /* mov rax, [rbx+56] (finalizers pointer) */
+        EMIT(gen, 0x48, 0x83, 0x38, 0x00);
+        /* cmp qword [rax], 0 */
+        skip_drain = emit_jcc(gen, 0x84); /* je skip */
+        emit_helper_call(gen, (uintptr_t)&freya_jit_op_drain, 0,
+                         offset, locals, depth);
+        patch_here(gen, skip_drain);
+    }
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x60);
+    /* mov rax, [rbx+96] (defer count pointer) */
+    EMIT(gen, 0x48, 0x8b, 0x08); /* mov rcx, [rax] */
+    EMIT(gen, 0x48, 0xff, 0xc9); /* dec rcx */
+    EMIT(gen, 0x48, 0x89, 0x08); /* mov [rax], rcx */
+    emit_defer_record_ptr(gen, 0, 0);
+    EMIT(gen, 0x83, 0x79, FREYA_JIT_DEFER_CLEANUP_OFFSET, 0x00);
+    /* cmp dword [rcx+64], 0 */
+    closure_form = emit_jcc(gen, 0x8c); /* jl closure form */
+    for (i = 0; i < site->captures; i++) {
+        emit_defer_record_ptr(
+            gen, 1, FREYA_JIT_DEFER_CAPTURES_OFFSET + i * 32);
+        EMIT(gen, 0x4d, 0x8d, 0xa6); /* lea r12, [r14+disp] */
+        freya_emit_u32(&gen->code,
+                       (uint32_t)((site->base + i) * 32));
+        emit_load_retain(gen, 0);
+    }
+    for (i = 0; i < site->captures; i++) {
+        emit_defer_record_ptr(
+            gen, 0, FREYA_JIT_DEFER_CAPTURES_OFFSET + i * 32);
+        emit_release_slot_rcx(gen);
+    }
+    EMIT(gen, 0x48, 0x8b, 0x43, 0x18);
+    /* mov rax, [rbx+24] (depth pointer) */
+    EMIT(gen, 0x48, 0x81, 0x38); /* cmp qword [rax], 256 */
+    freya_emit_u32(&gen->code, 256);
+    emit_cond_error(gen, 0x83, FREYA_JIT_ERROR_RECURSION_LIMIT,
+                    offset, locals, depth);
+    if (site->nested) {
+        EMIT(gen, 0x48, 0xff, 0x00); /* inc qword [rax] */
+    }
+    EMIT(gen, 0x4d, 0x8d, 0xa6); /* lea r12, [r14+disp] */
+    freya_emit_u32(&gen->code,
+                   (uint32_t)((locals + (size_t)depth) * 32));
+    EMIT(gen, 0xe9); /* jmp past the flagged call */
+    freya_jit_emit_jump_to(gen, offset + 6);
+    patch_here(gen, closure_form);
+    EMIT(gen, 0x4d, 0x8d, 0xa6); /* lea r12, [r14+disp] */
+    freya_emit_u32(&gen->code,
+                   (uint32_t)((locals + (size_t)depth) * 32));
+    for (word = 0; word < 4; word++) {
+        EMIT(gen, 0x48, 0x8b, 0x41, (uint8_t)(word * 8));
+        /* mov rax, [rcx+word] */
+        EMIT(gen, 0x49, 0x89, 0x44, 0x24, (uint8_t)(word * 8));
+        /* mov [r12+word], rax */
+    }
+    EMIT(gen, 0x49, 0x83, 0xc4, 0x20); /* add r12, 32 */
+}
+
 static size_t emit_sort_guard_active_jcc(Gen *gen);
 static void emit_store_top_rcx(Gen *gen);
 
@@ -5373,18 +5592,21 @@ FreyaJitCode *freya_jit_compile_general(
                           : (uint16_t)program
                                 ->functions[function_index]
                                 .max_locals;
-            if (opcode == FREYA_OPCODE_DEFER_RUN &&
+            if (opcode == FREYA_OPCODE_DEFER_PUSH &&
                 inlined != NULL &&
-                inlined->inline_check[offset] == 13) {
-                /* Inline cleanup: discard the record into
-                   the scratch local the site names; the
-                   guarded splice after it calls the
-                   closure. */
-                emit_helper_call(
-                    &gen,
-                    (uintptr_t)&freya_jit_op_defer_discard,
-                    inlined->sites[offset].base, offset, locals,
-                    depth);
+                inlined->inline_check[offset] == 15) {
+                /* The flagged registration at the creation
+                   before this push already wrote the
+                   record; the push emits nothing. */
+            } else if (opcode == FREYA_OPCODE_DEFER_RUN &&
+                       inlined != NULL &&
+                       inlined->inline_check[offset] == 13) {
+                /* Inline cleanup: discard the record,
+                   binding its inline captures or putting
+                   its closure on the operand stack for the
+                   guarded splice after it. */
+                emit_defer_discard(&gen, offset, locals, depth,
+                                   inlined);
             } else {
                 emit_helper_call(
                     &gen, (uintptr_t)&freya_jit_op_defer,
@@ -5715,11 +5937,23 @@ FreyaJitCode *freya_jit_compile_general(
         }
         case FREYA_OPCODE_FORMAT_VALUE:
         case FREYA_OPCODE_MAKE_CLOSURE:
-            emit_helper_call(
-                &gen, (uintptr_t)&freya_jit_op_unary,
-                pack_op(opcode, freya_jit_read_u16(chunk, offset + 1),
-                        freya_jit_read_u16(chunk, offset + 3), 0),
-                offset, locals, depth);
+            if (opcode == FREYA_OPCODE_MAKE_CLOSURE &&
+                inlined != NULL &&
+                inlined->inline_check[offset] == 14) {
+                /* Proven-local cleanup registration: the
+                   captures move into the defer record
+                   inline and no closure allocates. */
+                emit_defer_register(&gen, chunk, offset, locals,
+                                    depth, inlined);
+            } else {
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_unary,
+                    pack_op(opcode,
+                            freya_jit_read_u16(chunk, offset + 1),
+                            freya_jit_read_u16(chunk, offset + 3),
+                            0),
+                    offset, locals, depth);
+            }
             break;
         case FREYA_OPCODE_FIELD_LOAD:
             emit_field_load_inline(

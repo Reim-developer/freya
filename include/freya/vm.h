@@ -104,7 +104,27 @@ typedef struct {
        handler while a guard is active, so the handler can
        reject a comparator mutating the array being sorted. */
     void **sort_guard_ptr;
+    /* The deferred-cleanup record stack at 88, 96, and 104,
+       and the VM frame count at 112: generated code registers
+       a proven-local cleanup by writing its record (captures
+       inline, no closure allocation) straight into the record
+       array when capacity remains, and discards the top
+       record into a spliced cleanup body the same way. The
+       pointers name the VM fields, so a suspended frame
+       swapping the active record stack is observed exactly.
+       A queued finalizer or a full record array takes the
+       shared registration helper instead. */
+    void **defers_ptr;
+    size_t *defer_count_ptr;
+    size_t *defer_capacity_ptr;
+    size_t *frame_count_ptr;
 } FreyaJitContext;
+
+/* Captures a deferred-cleanup record holds inline instead of
+   in a heap closure. A cleanup capturing more keeps the
+   closure form; the record layout generated code writes is
+   asserted where the JIT helpers meet the VM record type. */
+#define FREYA_DEFER_INLINE_CAPTURES 4
 
 typedef int64_t (*FreyaJitEntry)(FreyaJitContext *context,
                                  const int64_t *args);

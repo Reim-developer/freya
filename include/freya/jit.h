@@ -227,16 +227,20 @@ int freya_jit_op_core_method(FreyaJitContext *context,
 int freya_jit_op_defer(FreyaJitContext *context,
                        FreyaJitFrame *frame, uint64_t packed,
                        int offset);
-/* Discards the top deferred cleanup record into a scratch
-   local instead of calling it: the inline transform splices
-   the cleanup body at the DEFER_RUN site and calls it
-   through the guarded closure splice from the scratch
-   slot, so no cleanup frame is entered. Packed is the
-   scratch slot. A finalizer drain failure at entry leaves
-   the record registered for the error unwind. */
-int freya_jit_op_defer_discard(FreyaJitContext *context,
-                               FreyaJitFrame *frame,
-                               uint64_t packed, int offset);
+/* Registers a proven-local deferred cleanup with its
+   captures inline in the record instead of allocating its
+   closure: generated code writes the record itself when
+   capacity remains and no finalizer is queued, and takes
+   this helper otherwise. Packed: the cleanup function,
+   its capture count, the segment watermark, and the
+   segment locals end; the captures stand on top of the
+   operand stack and move into the record. A finalizer
+   drain failure at entry leaves the captures on the
+   operand stack and the cleanup unregistered, exactly as
+   a failed closure creation did. */
+int freya_jit_op_defer_register(FreyaJitContext *context,
+                                FreyaJitFrame *frame,
+                                uint64_t packed, int offset);
 int freya_jit_op_return(FreyaJitContext *context, FreyaJitFrame *frame,
                         uint64_t packed, int offset);
 /* YIELD: packed is the bytecode offset to resume at (the
