@@ -116,10 +116,11 @@ void test_regression_261_nested_closure_splice(void) {
                                       hot.diagnostics);
         TEST_ASSERT_EQUAL_STRING("200010000\n", hot.output);
 #if FREYA_JIT_SUPPORTED
-        /* main, make_counter, and make_outer compile; both
-           closures splice and never compile on their own. */
+        /* Only main compiles; both factories and both
+           closures splice and never compile on their
+           own. */
         TEST_ASSERT_EQUAL_UINT_MESSAGE(
-            3, hot.stats.jit_compiled,
+            1, hot.stats.jit_compiled,
             "captured closure was not nested-spliced");
         TEST_ASSERT_TRUE_MESSAGE(
             hot.stats.jit_calls < 10,
@@ -175,8 +176,10 @@ void test_regression_261_nested_closure_splice(void) {
                                       hot.diagnostics);
         TEST_ASSERT_EQUAL_STRING("200010000\n", hot.output);
 #if FREYA_JIT_SUPPORTED
+        /* Only main compiles; the factories and the
+           wrapper chain splice into it. */
         TEST_ASSERT_EQUAL_UINT_MESSAGE(
-            3, hot.stats.jit_compiled,
+            1, hot.stats.jit_compiled,
             "wrapper chain was not nested-spliced");
         TEST_ASSERT_TRUE_MESSAGE(
             hot.stats.jit_calls < 10,
@@ -238,11 +241,11 @@ void test_regression_261_nested_closure_splice(void) {
         TEST_ASSERT_EQUAL_STRING("200010000\n20001000000\n",
                                  hot.output);
 #if FREYA_JIT_SUPPORTED
-        /* main and make_step compile; run splices into
-           main with both step closures behind the chained
-           guards inside it. */
+        /* Only main compiles; make_step splices into it
+           and run splices into it with both step closures
+           behind the chained guards inside it. */
         TEST_ASSERT_EQUAL_UINT_MESSAGE(
-            2, hot.stats.jit_compiled,
+            1, hot.stats.jit_compiled,
             "second closure filling was not spliced");
         TEST_ASSERT_TRUE_MESSAGE(
             hot.stats.jit_calls < 10,

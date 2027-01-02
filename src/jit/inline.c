@@ -18,7 +18,10 @@
    error_function/error_offset map transformed offsets back to the
    callee, and entry_map maps loop heads for on-stack replacement.
    Method splices move self back to the writeback slot before releasing
-   callee locals. Closure and dynamic splices run behind runtime
+   callee locals. A body creating a closure splices like any other:
+   the capture values are on the operand stack and closure creation
+   names no frame, so a factory call pays no frame per created
+   closure. Closure and dynamic splices run behind runtime
    guards; provenance (provenance.c) only names candidates, and a guard
    miss takes the next candidate or the shared helper with the operand
    stack untouched. A mutable-self dynamic splice with a narrow-leaf
@@ -438,11 +441,18 @@ static int core_map_suffix(Builder *builder, size_t function_index,
 }
 
 /* Call-like and frame-identity opcodes a general leaf must not
-   contain: anything that enters another function, suspends, or
-   packages the callee's own locals for later execution. Every
-   other opcode the general path emits is spliced exactly: its
-   helper, when it has one, resolves spans and chunk operands in
-   the callee through the frame attribution. */
+   contain: anything that enters another function or suspends.
+   Closure creation is a leaf opcode: its operands are the
+   closure function index and the capture count, and the
+   capture values are already on the operand stack, retained
+   by the capture loads the transform remaps to the inline
+   locals, so a factory body splices and the splice exit
+   release drops the local references the created closure
+   retained its own copies of, exactly as the factory frame
+   exit did. Every other opcode the general path emits is
+   spliced exactly: its helper, when it has one, resolves
+   spans and chunk operands in the callee through the frame
+   attribution. */
 static int general_leaf_opcode(FreyaOpcode opcode) {
     switch (opcode) {
     case FREYA_OPCODE_CALL:
@@ -452,7 +462,6 @@ static int general_leaf_opcode(FreyaOpcode opcode) {
     case FREYA_OPCODE_CALL_DYNAMIC:
     case FREYA_OPCODE_CALL_BUILTIN:
     case FREYA_OPCODE_CALL_STD:
-    case FREYA_OPCODE_MAKE_CLOSURE:
     case FREYA_OPCODE_MAKE_ITERATOR:
     case FREYA_OPCODE_ITER_NEXT:
     case FREYA_OPCODE_YIELD:
@@ -1076,11 +1085,17 @@ static int inline_callees(const FreyaCompiledProgram *program,
    not rewrite it, as the shared core-method helper: the
    shape has no writeback slot naming the callee frame,
    and its operands stand on the operand stack the splice
-   offsets. Every other core method, builtin, and std
-   calls, closure creation, iteration, and suspension
-   keep the callee unspliced, exactly as the leaf rule
-   did: their operands or suspension state name the
-   callee frame itself. */
+   offsets. Closure creation splices the same way, in a
+   leaf body or a nested one: the capture values stand on
+   the operand stack and its operands name no frame, so a
+   factory, a closure-creating callback candidate, and a
+   map or and_then callback creating a closure all splice
+   behind the same flagged entry, guard, depth count, and
+   exit release as any other body. Every other core
+   method, builtin, and std calls, iteration, and
+   suspension keep the callee unspliced, exactly as the
+   leaf rule did: their operands or suspension state name
+   the callee frame itself. */
 static int callee_plan(const FreyaCompiledProgram *program,
                        size_t callee_index, uint16_t argc,
                        int general, int allow_captures,
@@ -1141,6 +1156,7 @@ static int callee_plan(const FreyaCompiledProgram *program,
                 opcode != FREYA_OPCODE_CALL_METHOD &&
                 opcode != FREYA_OPCODE_CALL_VALUE &&
                 opcode != FREYA_OPCODE_CALL_DYNAMIC &&
+                opcode != FREYA_OPCODE_MAKE_CLOSURE &&
                 !(opcode == FREYA_OPCODE_CALL_CORE_METHOD &&
                   length == 9 &&
                   ip + 9 <= callee->chunk.count &&

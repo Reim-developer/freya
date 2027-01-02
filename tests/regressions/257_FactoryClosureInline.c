@@ -113,11 +113,11 @@ void test_regression_257_factory_closure_inline(void) {
     TEST_ASSERT_EQUAL_STRING(hot_vm.diagnostics,
                              hot.diagnostics);
 #if FREYA_JIT_SUPPORTED
-    /* main and make_counter compile; make_counter_twice
-       splices into main as a nested body and the counter
-       closure splices at both call sites. */
+    /* Only main compiles: both factories splice into it
+       and the counter closure splices at both call
+       sites. */
     TEST_ASSERT_EQUAL_UINT_MESSAGE(
-        2, hot.stats.jit_compiled,
+        1, hot.stats.jit_compiled,
         "factory closures were not inlined into main");
     TEST_ASSERT_TRUE_MESSAGE(
         hot.stats.jit_calls < 10,

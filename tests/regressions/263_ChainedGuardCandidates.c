@@ -123,11 +123,11 @@ void test_regression_263_chained_guard_candidates(void) {
             "200010000\n400020000\n600030000\n800040000\n",
             hot.output);
 #if FREYA_JIT_SUPPORTED
-        /* main and the four factories compile; run splices
-           into main with all four closures behind the
-           chained guards inside it. */
+        /* Only main compiles; the four factories splice
+           into it and run splices into it with all four
+           closures behind the chained guards inside it. */
         TEST_ASSERT_EQUAL_UINT_MESSAGE(
-            5, hot.stats.jit_compiled,
+            1, hot.stats.jit_compiled,
             "third or fourth closure filling was not "
             "spliced");
         TEST_ASSERT_TRUE_MESSAGE(
@@ -436,11 +436,11 @@ void test_regression_263_chained_guard_candidates(void) {
             "200010000\n400020000\n3800190000\n800040000\n",
             hot.output);
 #if FREYA_JIT_SUPPORTED
-        /* main, make1, make2, make_big, make4, and the
-           large closure compile; run and the first,
-           second, and fourth closures splice. */
+        /* main and the large closure compile; the
+           factories splice into main, and run and the
+           first, second, and fourth closures splice. */
         TEST_ASSERT_EQUAL_UINT_MESSAGE(
-            6, hot.stats.jit_compiled,
+            2, hot.stats.jit_compiled,
             "fourth candidate did not splice around the "
             "skipped large candidate");
 #endif
