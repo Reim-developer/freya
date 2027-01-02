@@ -1,10 +1,9 @@
 # std/testing
 
-Assertion and test-harness helpers. Native
-testing (`TEST "...":` blocks, `freya test`, and the builtin
-`assert_eq`/`assert_ne`/`assert_true`/`assert_false`) is the
-primary mechanism; see [Native testing](../advanced/testing.md).
-This module is kept for programs already using the harness.
+Labeled assertion and test-harness helpers. Native testing
+is specified in [Native testing](../advanced/testing.md), and
+the builtin assertions in
+[Builtins](../reference/builtins.md#assertions).
 
 ```freya fragment
 FROM std IMPORT testing
@@ -56,4 +55,4 @@ END FUNCTION main
 
 ---
 
-Previous: [std/typing](typing.md) | Next: [Command line reference](../cli.md)
+Previous: [std/typing](typing.md) | Next: [std/build](build.md)

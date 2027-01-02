@@ -1,9 +1,8 @@
 # Core methods
 
 Core methods are builtin methods on builtin types. They need no
-import. Method resolution order is inherent implement method, then trait
-method, then core method, then a structure field holding a function
-value.
+import. Method resolution order is specified in
+[Declarations](../reference/declarations.md#implement-blocks-and-methods).
 
 ## Maybe and Result
 
@@ -69,19 +68,10 @@ for `Maybe`; the manual panic path is a match arm such as
 | `join(separator) RETURNS IMMUTABLE VALUE string` | Join a `ARRAY OF string` with a separator. |
 
 The mutating methods (`push`, `pop`, `insert`, `remove`, `sort`,
-`reverse`, `clear`) on a bare array require an assignable receiver
-place and write the updated spine back to it, so no other binding
-observes the mutation (copy-on-write: in-place growth only when the
-receiver spine is provably unshared). On a `SHARED ARRAY` the same
-methods mutate the shell through any binding, and every alias
-observes the change. Sorting is stable: equal elements keep their
-original order. A comparator that mutates the array being sorted,
-through a `SHARED` alias, a captured or reference binding, or a
-field or index place, is a runtime error naming the sort
-comparator mutation; the attempted mutation does not happen, the
-sort installs nothing, and the array keeps its pre-sort contents.
-Mutating or sorting a different array inside the comparator,
-including a bare copy of the sorted array, is unaffected.
+`reverse`, `clear`) follow the bare and `SHARED` receiver rules
+in [Memory and sharing](../reference/memory.md#copy-and-share),
+including the protected sorted place. Sorting is stable: equal
+elements keep their original order.
 
 ```freya run
 PRIVATE FUNCTION main() RETURNS IMMUTABLE VALUE void:
@@ -241,22 +231,19 @@ true
 ## Iterator adapters
 
 Adapters are methods on arrays, strings, ranges, maps, sets,
-`Iterator OF T`, and user iterators. An inherent or trait
-method of the same name wins over a core method, adapters
-included, by the method resolution order in
-[Declarations](../reference/declarations.md#implement-blocks-and-methods).
-A container whose exact
-bare or `SHARED` form implements `Iterator OF Item` adapts
-through that implement, with `Item` as the element type; the
+`Iterator OF T`, and user iterators. The protocol and exact-form
+implement rules are in
+[Traits](../reference/traits.md#the-iterator-protocol). The
 adapter owns the receiver value, so a bare source binding does
 not advance and a `SHARED` source drains through its shell.
 Without an implement, map adapters iterate `(K, V)` entry
 tuples and set adapters iterate elements, both over a snapshot
-taken when the adapter is created. The transforming
-adapters are lazy: they build an `Iterator OF T` value and run no
-user code until a terminal operation or `FOR` pulls elements.
-Adapter element types are inferred from the receiver and the closure
-types; there are no explicit type arguments on adapters.
+taken when the adapter is created. The transforming adapters
+are lazy: they build an `Iterator OF T` value and run no user
+code until a terminal operation or `FOR` pulls elements.
+Adapter element types are inferred from the receiver and the
+closure types; there are no explicit type arguments on
+adapters.
 
 | Method | Result | Meaning |
 | --- | --- | --- |
@@ -339,10 +326,10 @@ END FUNCTION main
 | Method | Type | Semantics |
 | --- | --- | --- |
 | `future.is_done()` | `boolean` | Completed, failed, or cancelled. |
-| `task.is_done()` | `boolean` | As `future.is_done()`. Borrows the task; does not consume it. |
-| `task.cancel()` | `boolean` | Requests cooperative cancellation; `FALSE` when already done or already requested. Borrows the task; the task still needs an `AWAIT` or a `detach_task`. |
-| `group.spawn(future)` | `Task OF T` | Registers the future with a `TaskGroup` and returns its must-use task handle. Borrows the group; spawning after the group was joined, detached, or transferred is a compile error. |
-| `group.join()` | `Future OF void` | Consumes the `TaskGroup`; awaiting it waits for every spawned task to settle and propagates the first failure by completion order after cancelling the remaining tasks. |
+| `task.is_done()` | `boolean` | As `future.is_done()`. Borrows the task. |
+| `task.cancel()` | `boolean` | Requests cooperative cancellation; `FALSE` when already done or already requested. Borrows the task. |
+| `group.spawn(future)` | `Task OF T` | Registers the future with a `TaskGroup` and returns its task handle. Borrows the group. |
+| `group.join()` | `Future OF void` | Consumes the `TaskGroup`; awaiting it waits for every spawned task to settle. |
 | `channel.send(value)` | `boolean` | Deep-copies the value into the queue, blocking while a bounded queue is full or, on a rendezvous channel, until a receiver takes it; `FALSE` when closed. |
 | `channel.recv()` | `Maybe OF T` | Blocks for the next message; `None` when closed and drained. |
 | `channel.try_recv()` | `Maybe OF T` | Never blocks; `None` when empty or closed and drained. |
@@ -350,7 +337,9 @@ END FUNCTION main
 | `channel.is_closed()` | `boolean` | Whether `close` has run. |
 | `handle.join()` | `Result OF T AND string` | Waits for the thread; `Failure` carries its error, a second join, or its `exit` code. |
 
-See [Asynchronous and await](../guide/asynchronous.md) and
+Task and group ownership is specified in
+[Asynchronous and await](../guide/asynchronous.md#task-ownership);
+channel capacity and sharing in
 [Threads and channels](../guide/threads-and-channels.md).
 
 ---

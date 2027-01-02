@@ -39,7 +39,7 @@ The policy arguments of `request`, `request_asynchronous`,
 `cookie_jar`, and `allow_ntlm_proxy_auth`. `request_full` and `request_full_asynchronous` return an
 `https::HttpResponse` structure with `status`, `headers`, `body`,
 `cookies`, and `version` fields; `https::header(response, name)` returns the
-last value of a response header as an `Maybe OF string`, and
+last value of a response header as a `Maybe OF string`, and
 `https::headers_all(response, name)` returns every value in
 wire order. `https::DEFAULT_MAX_REDIRECTS` is the default
 redirect budget, 10.
@@ -293,7 +293,7 @@ and the environment is not consulted.
   or HTTPS proxy no credential is sent preemptively: when
   the proxy answers 407, libcurl answers the challenge,
   Digest before Basic (MD5, MD5-sess, SHA-256, and
-  SHA-256-sess, with `BIND auth TO qop` or no qop, including a
+  SHA-256-sess, with qop `auth` or no qop, including a
   stale-nonce retry), on the plain-proxy request or the
   `CONNECT` request alike.
 - NTLM proxy authentication is explicit opt-in:
@@ -376,10 +376,6 @@ true
 true
 ```
 
-The example checks policy and validation only, so it runs
-without a network. Point `fetch` at a real `https://` endpoint and drive
-it with `block_on_task` from `std::asynchronous` to fetch a body, following redirects
-with the default budget.
 
 ---
 
