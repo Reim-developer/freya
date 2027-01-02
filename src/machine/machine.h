@@ -4,29 +4,19 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Declarative machine description: one table per target naming
-   the registers, the calling convention, the SIMD width and
-   feature set, and the instruction-selection patterns the
-   the JIT may lower to SIMD or assembly kernels.
-
-   Consumers:
-   - Kernel dispatch (kernels.c) selects a pattern only when
-     the runtime feature check passes and the input reaches
-     the pattern's minimum length; below it the portable
-     scalar path runs, because dispatch and vector setup cost
-     more than they save.
-   - The JIT reads the description for the target it emits
-     for: register names, argument registers, and the SIMD
-     baseline its emitters may assume without a feature check.
-
-   Invariants: a pattern is listed only with a kernel whose
-   result is identical to the scalar semantics for every
-   input, including overflow and NaN behavior; a kernel that
-   cannot prove that carries its proof obligation in its
-   contract (see the bounded sum below). Kernels touch only
-   caller-saved registers, never read or write outside their
-   length-bounded buffers, and preserve the ABI stack
-   alignment they are entered with. */
+/* Declarative machine description: one table per target naming the
+   registers, calling convention, SIMD width and feature set, and the
+   instruction-selection patterns the JIT may lower to SIMD or assembly
+   kernels. Kernel dispatch (kernels.c) selects a pattern only when the
+   runtime feature check passes and the input reaches the pattern
+   minimum length; below it the portable scalar path runs. The JIT
+   reads register names, argument registers, and the SIMD baseline its
+   emitters may assume without a feature check. A pattern is listed
+   only with a kernel whose result is identical to the scalar semantics
+   for every input, including overflow and NaN behavior, or whose
+   contract carries the proof obligation. Kernels touch only caller-
+   saved registers, stay inside their length-bounded buffers, and
+   preserve entry stack alignment. */
 
 typedef enum {
     FREYA_FEATURE_NONE = 0,

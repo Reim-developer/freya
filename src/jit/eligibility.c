@@ -5,26 +5,17 @@
 
 #include "jit/internal.h"
 
-/* Eligibility and validation for both JIT paths.
- *
- * The scalar path accepts only the scalar subset (see jit.h),
- * never a generator, and never a reference signature or opcode:
- * its slots copy scalar values and would lose the alias. The
- * general path accepts the reference opcodes and reference
- * signatures through the shared VM handlers, and every other
- * opcode it emits, including YIELD: a generator body compiles
- * as a native state machine whose resume entry dispatches on the saved bytecode
- * offset after the suspending YIELD (see jit.h).
- *
- * Validation is a dataflow over instruction boundaries: every
- * reachable instruction gets one operand-stack depth, jump targets
- * must be boundaries with a consistent depth, operands must be in
- * range (locals, constants, callees, enum/struct indexes, builtin
- * and std arities, core-method aux indexes), and no path may fall
- * off the end of the chunk. Hostile or corrupt bytecode therefore
- * cannot make the compiler emit code that reads or writes outside
- * the native frame; it simply stays on the VM, where the same
- * bytecode would fault as a runtime error. */
+/* Eligibility and validation for both JIT paths. The scalar path
+   accepts only the scalar subset (see jit.h), never a generator or a
+   reference signature or opcode: its slots copy scalar values and
+   would lose the alias. The general path accepts reference opcodes and
+   signatures through the shared VM handlers and every other opcode it
+   emits, including YIELD (a generator compiles as a native state
+   machine resuming by saved bytecode offset). Validation is a dataflow
+   over instruction boundaries: one operand-stack depth per reachable
+   instruction, jump targets are boundaries with consistent depth,
+   operands are in range, and no path falls off the chunk end. Invalid
+   bytecode stays on the VM, where it faults as a runtime error. */
 
 static int scalar_kind(FreyaTypeKind kind) {
     return kind == FREYA_TYPE_INTEGER || kind == FREYA_TYPE_FLOAT ||

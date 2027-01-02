@@ -3,127 +3,24 @@
 
 #include "jit/internal.h"
 
-/* Closure provenance for candidate naming. Program-order
-   provenance: a local remembers what was last stored into
-   it, and the operand stack simulation carries that entry
-   through loads and stores. An entry names a closure
-   candidate directly (a MAKE_CLOSURE index), indirectly
-   (a call result, resolved through the callee RETURN; a
-   parameter or capture slot, resolved through the call
-   sites and MAKE_CLOSURE sites that fill it), or a place:
-   the element entries of an array, tuple, structure,
-   enumeration payload, map, or trait object vtable built
-   or mutated in view of the scan, so a closure read out
-   of a container or field, or a trait method read out of
-   a dynamic value, names its candidate too. Provenance
-   flows through factories returning factories, closures
-   returning closures, containers returned by factories,
-   and closures passed as arguments or captures.
-   Control flow joins, rebinding, mutation through an
-   alias, a conditional factory returning a different
-   closure than the candidate, and every other way the
-   actual value can differ from the candidate are exactly
-   what the run-time guard at the splice site checks, so
-   this scan only has to be right often enough to name
-   the hot closure; a wrong candidate is a guard miss on
-   the shared path, never a wrong body. A slot or factory
-   filled with up to eight different closures names all
-   eight, and the site splices behind chained guards, so
-   no named filling pays the shared path. The candidates
-   are ordered by filling frequency - how many filling
-   sites in the program name each one, counted while the
-   slot and factory searches below collect them - with
-   filling program order breaking ties, and when more
-   than eight distinct fillings compete for the eight
-   guards the most frequent eight are named, so a ninth
-   filling that fills its slot at more sites than an
-   earlier one takes that earlier filling's guard instead
-   of guard-missing every guard into the shared helper on
-   every iteration; a filling past the eight named still
-   guard-misses every guard. One slot search collects up
-   to FREYA_JIT_PROVENANCE_MAX_FILLINGS distinct fillings
-   behind a hash index before it stops scanning filling
-   callers, so frequency, not program position among the
-   first few dozen distinct fillings, decides the guards
-   until that bound. The guards run in that same
-   order, so the most frequent filling pays no miss and
-   each later filling pays one guard check per earlier
-   candidate - a few comparisons against the shared
-   helper call it replaces. Frequency is a compile-time
-   profile only: it reorders and selects guards, the
-   guards stay the authority, and a mispredicted order
-   costs guard misses, never a wrong body. A call result
-   travels through the simulation unresolved and resolves
-   only where a candidate is actually named - a CALL_VALUE
-   or CALL_DYNAMIC operand, a place read, or a RETURN -
-   so compiling a caller never analyzes callees whose
-   results are not called. A trait method's self slot is
-   filled where a dynamic value naming the method in its
-   vtable is built, with the concrete value that build
-   carries, so a field load or store path rooted at self
-   reads the concrete place the filling built and a
-   dynamic field inside it names its candidate: a trait
-   method delegating to a dynamic field splices the
-   inner call inside its own splice instead of paying
-   the shared helper on every call. Factory return
-   chains resolve iteratively over an explicit heap
-   stack, so a chain of any length keeps its candidate;
-   only genuinely nested resolution (a candidate named
-   inside a scan that a resolution started) recurses,
-   bounded by the nesting
-   cap below at the price of a lost candidate. A place
-   read through a value with several fillings - the
-   dynamic field of a trait method whose self slot
-   several concrete values fill, each holding a
-   different inner type - merges the element of every
-   filling into one candidate set entry, ordered and
-   selected by the same filling frequency, so the inner
-   call splices behind chained guards for every named
-   inner type instead of only the first filling's; an
-   element read at an unknown index or map key merges
-   every element the same way. A map get_or result
-   merges the stored element with the default the same
-   way: the probe carries the element a present key
-   names, the select merges it with the default an
-   absent key takes, and the call site guards for each
-   instead of naming neither. An unfused Maybe or
-   Result value_or merges the same way: a Some or
-   Success place contributes its payload, a None or
-   Failure place contributes nothing (its payload is
-   void or the error, never the value), and a receiver
-   a map get or array pop named by its element directly
-   contributes that element, each merged with the
-   default. A Maybe or Result map or and_then result
-   carries the same provenance one step earlier: a
-   present receiver contributes the callback result -
-   a variant 0 place wrapping it for map, the result
-   itself for and_then - an absent receiver contributes
-   its variant 1 place with the error payload map
-   preserves or and_then retains, and an unknown
-   receiver contributes both, present first so absent
-   fillings cannot crowd the value a later value_or
-   selects out of the guards. The callback parameter
-   is filled by the receiver payload at every map or
-   and_then site: a literal or named callback standing
-   immediately before the core method names its
-   function in the filling-site index, and a callback
-   reached through a variable, a factory, a parameter,
-   or a container read is named by resolving the
-   callback operand while the caller is scanned, so a
-   callback returning its parameter, or a Some or
-   Success wrapping it, names the payload candidate
-   instead of guard-missing every call however the
-   callback itself was obtained. A site whose callback
-   the bytecode does not name is indexed as a wildcard
-   filling site, and a parameter search scans a
-   bounded number of wildcard callers, verifying
-   against the callback each site actually names, so
-   a caller past the bound or a callback no filling
-   named keeps the exact guard miss it had.
-   Place descriptors compare recursively, so two
-   constructions of the same outer
-   value coalesce into one frequent filling instead of
-   spending a guard each. */
+/* Closure provenance for candidate naming. A local remembers what was
+   last stored into it; the operand-stack simulation carries entries
+   through loads and stores. An entry names a candidate directly (a
+   MAKE_CLOSURE index), indirectly (a call result resolved through the
+   callee RETURN; a parameter or capture slot resolved through its
+   filling sites), or as a place (element entries of containers and
+   trait-object vtables built or mutated in view of the scan).
+   Provenance flows through factories, returned containers, and
+   closures passed as arguments or captures. It only names candidates:
+   the runtime guard at the splice site is the authority, so a wrong
+   candidate is a guard miss, never a wrong body. Up to eight fillings
+   are named behind chained guards, ordered by filling frequency; one
+   search collects up to FREYA_JIT_PROVENANCE_MAX_FILLINGS distinct
+   fillings. Call results resolve only where a candidate is named.
+   Multi-filling place reads, map get_or, and Maybe/Result combinator
+   results merge their possible element entries into one candidate set.
+   Place descriptors compare recursively, so equal constructions
+   coalesce. */
 typedef struct {
     /* >= 0: closure or trait method function index.
        -1: unknown. <= -2: call result of -(prov + 2).
