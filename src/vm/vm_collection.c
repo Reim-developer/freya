@@ -890,31 +890,34 @@ static void retain_slots_in_place(FreyaValue *slots,
     }
 }
 
-/* Retains tuple fields copied across into a slab, as
-   above, fusing every range or nested-enumeration
-   field into the slab tail instead of retaining it
-   behind a private payload slot: the payload copies
-   into the next tail slot, in field order, the field
-   becomes the fused enumeration naming that slot, and
-   the payload retains in the tail at the field's own
-   turn, runs of other fields retaining exactly as
-   above between fused fields, so the retain order is
-   the per-field order either way. The tail count is
-   the caller's pre-scan of the same fields; a
-   candidate past it retains behind a private slot,
-   so a miscount can cost an allocation and never
-   write past the slab. Ownership is the slab
-   ownership: the last sibling pools the tail with
-   the slab, the fused field release never pools its
-   slot, and a field moved out materializes a private
-   slot before it escapes, exactly as a retained
-   tuple copy's tail field does. */
-static void retain_tuple_fields_in_place(FreyaValue *slots,
-                                         size_t count,
-                                         FreyaValue *tail,
-                                         size_t tail_count) {
+/* Retains slots copied across into a fresh allocation,
+   as above, fusing every range or nested-enumeration
+   slot into the allocation tail instead of retaining
+   it behind a private payload slot: the payload
+   copies into the next tail slot, in slot order, the
+   slot becomes the fused enumeration naming that
+   slot, and the payload retains in the tail at the
+   slot's own turn, runs of other slots retaining
+   exactly as above between fused slots, so the
+   retain order is the per-slot order either way. The
+   tail count is the caller's pre-scan of the same
+   slots and fused the tail slots an earlier segment
+   of the same copy already took; a candidate past
+   the count retains behind a private slot, so a
+   miscount can cost an allocation and never write
+   past the tail. Ownership is the tail ownership:
+   the containing allocation pools the tail with
+   itself, the fused slot release never pools its
+   tail slot, and a value moved out materializes a
+   private slot before it escapes, exactly as a
+   retained tuple copy's tail field does. Returns
+   the tail slots taken so far. */
+static size_t retain_slots_with_tail(FreyaValue *slots,
+                                     size_t count,
+                                     FreyaValue *tail,
+                                     size_t tail_count,
+                                     size_t fused) {
     size_t i = 0;
-    size_t fused = 0;
     while (i < count) {
         if (fused < tail_count &&
             freya_value_enum_tail_candidate(&slots[i])) {
@@ -942,6 +945,7 @@ static void retain_tuple_fields_in_place(FreyaValue *slots,
             retain_slots_in_place(slots + start, i - start);
         }
     }
+    return fused;
 }
 
 /* A bare shallow clone of a collection spine: a fresh shell
@@ -1119,13 +1123,27 @@ static size_t spine_source_index(SpineCopyKind kind,
    in the copy alone and the source tuples keep their
    fields, exactly as the private copies kept them. A
    mixed array, and a tuple count past the slab
-   distance bound, keeps the bulk item copy. Every
-   copy-on-write spine copy lands here, so a tuple
-   array pays the slab however its copy is forced and
-   a scalar or string spine retains in bulk instead
-   of one retain call per element. Ownership is the
-   shallow-copy ownership either way: the caller keeps
-   the source alive until the copy returns, the copy
+   distance bound, keeps the bulk item copy. An array
+   whose first copied element is an enumeration
+   carries a fused tail of its own instead: at most
+   sixteen range or nested-enumeration elements in
+   destination order fuse their payload slots into
+   the tail of the copy allocation, past the usable
+   capacity, whether the source held them fused in
+   its own tail or behind private slots, and every
+   other element retains into its own storage, so a
+   copy-on-write copy of a literal tail array is one
+   heap object however the copy is forced. The tail
+   is new storage, never the source tail, so growth
+   of the copy moves its tail alone and a place
+   write through the copy lands in the copy alone.
+   Every copy-on-write spine copy lands here, so a
+   tuple array pays the slab however its copy is
+   forced and a scalar or string spine retains in
+   bulk instead of one retain call per element.
+   Ownership is the shallow-copy ownership either
+   way: the caller keeps the source alive until the
+   copy returns, the copy
    owns exactly the retains it took, and the void
    insert slot owns nothing until the caller stores
    the inserted element into it. */
@@ -1203,9 +1221,9 @@ static FreyaValue array_spine_copy_mapped(
                                 .tuple_fields,
                             fields * sizeof *slab_fields);
                     }
-                    retain_tuple_fields_in_place(
+                    retain_slots_with_tail(
                         slab_fields, copied * fields,
-                        slab_tail, tail);
+                        slab_tail, tail, 0);
                 }
                 clone.array->length = length;
                 if (kind == SPINE_INSERT) {
@@ -1232,9 +1250,38 @@ static FreyaValue array_spine_copy_mapped(
         }
     }
     {
-        FreyaValue clone = freya_value_array_raw(length);
+        size_t tail = 0;
+        FreyaValue *tail_slots = NULL;
+        FreyaValue clone;
+        if (copied > 0) {
+            size_t first = spine_source_index(
+                kind, source_length, at,
+                kind == SPINE_INSERT && at == 0 ? 1 : 0);
+            if (backing->array->items[first].kind ==
+                FREYA_TYPE_ENUM) {
+                for (i = 0;
+                     i < copied &&
+                     tail < FREYA_ARRAY_TAIL_MAX;
+                     i++) {
+                    size_t position =
+                        kind == SPINE_INSERT && i >= at
+                            ? i + 1
+                            : i;
+                    if (freya_value_enum_tail_candidate(
+                            &backing->array->items[
+                                spine_source_index(
+                                    kind, source_length,
+                                    at, position)])) {
+                        tail++;
+                    }
+                }
+            }
+        }
+        clone = freya_value_array_raw_tail(length, tail,
+                                           &tail_slots);
         switch (kind) {
-        case SPINE_INSERT:
+        case SPINE_INSERT: {
+            size_t fused;
             memcpy(clone.array->items,
                    backing->array->items,
                    at * sizeof *clone.array->items);
@@ -1243,10 +1290,14 @@ static FreyaValue array_spine_copy_mapped(
                    (copied - at) *
                        sizeof *clone.array->items);
             clone.array->items[at] = freya_value_void();
-            retain_slots_in_place(clone.array->items, at);
-            retain_slots_in_place(
-                clone.array->items + at + 1, copied - at);
+            fused = retain_slots_with_tail(
+                clone.array->items, at, tail_slots, tail,
+                0);
+            retain_slots_with_tail(
+                clone.array->items + at + 1, copied - at,
+                tail_slots, tail, fused);
             break;
+        }
         case SPINE_REMOVE:
             memcpy(clone.array->items,
                    backing->array->items,
@@ -1255,8 +1306,9 @@ static FreyaValue array_spine_copy_mapped(
                    backing->array->items + at + 1,
                    (copied - at) *
                        sizeof *clone.array->items);
-            retain_slots_in_place(clone.array->items,
-                                  copied);
+            retain_slots_with_tail(clone.array->items,
+                                   copied, tail_slots,
+                                   tail, 0);
             break;
         case SPINE_REVERSE:
             memcpy(clone.array->items,
@@ -1268,8 +1320,9 @@ static FreyaValue array_spine_copy_mapped(
                     clone.array->items[copied - 1 - i];
                 clone.array->items[copied - 1 - i] = swap;
             }
-            retain_slots_in_place(clone.array->items,
-                                  copied);
+            retain_slots_with_tail(clone.array->items,
+                                   copied, tail_slots,
+                                   tail, 0);
             break;
         case SPINE_PREFIX:
         default:
@@ -1281,8 +1334,9 @@ static FreyaValue array_spine_copy_mapped(
                        (length - copied) *
                            sizeof *clone.array->items);
             }
-            retain_slots_in_place(clone.array->items,
-                                  copied);
+            retain_slots_with_tail(clone.array->items,
+                                   copied, tail_slots,
+                                   tail, 0);
             break;
         }
         return clone;
@@ -1799,16 +1853,42 @@ static FreyaValue option_result(FreyaVm *vm, size_t aux, int some,
    map values) in insertion order, each retained, tombstones
    skipped. The receiver is borrowed. The slots gather
    across first and retain in place in the same order, as
-   in the clone spine. */
+   in the clone spine. A snapshot whose first live slot is
+   an enumeration carries a fused tail like a spine copy:
+   at most sixteen range or nested-enumeration slots fuse
+   their payload slots into the tail of the snapshot
+   allocation instead of retaining behind a private slot
+   per entry, and every other slot retains into its own
+   storage. */
 static FreyaValue collection_snapshot(const FreyaValue *receiver,
                                       size_t offset) {
     size_t count = collection_count(receiver);
     size_t used = collection_used(receiver);
     size_t stride = entry_stride(receiver);
     size_t at = 0;
+    size_t tail = 0;
     size_t i;
     const FreyaValue *source = collection_entries(receiver);
-    FreyaValue result = freya_value_array(count);
+    FreyaValue *tail_slots = NULL;
+    FreyaValue result;
+    for (i = 0; i < used && tail < FREYA_ARRAY_TAIL_MAX;
+         i++) {
+        const FreyaValue *slot;
+        if (entry_is_tombstone(&source[i * stride])) {
+            continue;
+        }
+        slot = &source[i * stride + offset];
+        if (at == 0 && slot->kind != FREYA_TYPE_ENUM) {
+            break;
+        }
+        at++;
+        if (freya_value_enum_tail_candidate(slot)) {
+            tail++;
+        }
+    }
+    at = 0;
+    result = freya_value_array_raw_tail(count, tail,
+                                        &tail_slots);
     for (i = 0; i < used; i++) {
         if (entry_is_tombstone(&source[i * stride])) {
             continue;
@@ -1816,7 +1896,8 @@ static FreyaValue collection_snapshot(const FreyaValue *receiver,
         result.array->items[at++] =
             source[i * stride + offset];
     }
-    retain_slots_in_place(result.array->items, count);
+    retain_slots_with_tail(result.array->items, count,
+                           tail_slots, tail, 0);
     return result;
 }
 
@@ -1898,8 +1979,8 @@ static FreyaValue collection_entries_snapshot(
             at++;
         }
     }
-    retain_tuple_fields_in_place(fields, count * 2, tail_slots,
-                                 tail);
+    retain_slots_with_tail(fields, count * 2, tail_slots,
+                           tail, 0);
     return result;
 }
 

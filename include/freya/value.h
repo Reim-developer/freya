@@ -135,8 +135,13 @@
  *   every fused element at its moved slot. A retained
  *   copy of the array shares the spine and its tail
  *   exactly as it shares the items; a copy-on-write
- *   spine copy retains each element into its own
- *   storage and carries no tail. An element moved out
+ *   spine copy, and a keys, values, or elements
+ *   snapshot, carries the same tail into the fresh
+ *   allocation, fusing at most sixteen range or
+ *   nested-enumeration elements in destination order
+ *   whether the source held them fused or behind
+ *   private slots, and retaining every other element
+ *   into its own storage. An element moved out
  *   of the array, or promoted to a reference place,
  *   materializes a private payload slot before it
  *   escapes, so no tail slot is ever pooled or moved
@@ -245,6 +250,10 @@ typedef struct FreyaArray FreyaArray;
    zero and the SHARED form FREYA_VALUE_SHARED, so the
    tag never collides with either. */
 #define FREYA_ARRAY_TAIL_TAG 0xA0000000u
+
+/* The fused payload tail bound of a bare array, the
+   construction bound every tail-fusing copy shares. */
+#define FREYA_ARRAY_TAIL_MAX 16u
 
 /* Tagged value: scalars are stored inline, strings and arrays are
    heap objects, and a struct value owns its field array. The union
@@ -492,6 +501,20 @@ FreyaValue freya_value_array(size_t length); /* elements are void */
    collect. For suspended-stack snapshots that memcpy over the
    whole array, where zeroing first is pure waste. */
 FreyaValue freya_value_array_raw(size_t length);
+/* Array whose length slots are uninitialized, as
+   freya_value_array_raw, carrying tail fused payload
+   slots past the usable capacity, at most
+   FREYA_ARRAY_TAIL_MAX: capacity counts usable and
+   tail slots together, the value records the tail
+   count under FREYA_ARRAY_TAIL_TAG, and *tail_out
+   receives the tail slots, likewise uninitialized,
+   for the caller to fuse enumeration payloads into
+   before the array escapes or any allocation can
+   collect; a tail of zero leaves *tail_out NULL and
+   the value an ordinary bare array. */
+FreyaValue freya_value_array_raw_tail(size_t length,
+                                      size_t tail,
+                                      FreyaValue **tail_out);
 /* Array of length void elements with room for capacity elements
    (capacity is raised to length when smaller). */
 FreyaValue freya_value_array_with_capacity(size_t length,
