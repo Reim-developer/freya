@@ -41,7 +41,8 @@ void freya_vm_call_value(FreyaVm *vm, uint16_t argc, FreyaSpan span) {
     if (vm->jit_cache[index].kind == FREYA_JIT_GENERAL &&
         !callee->is_async && !callee->is_foreign &&
         !callee->is_native && !callee->is_generator &&
-        vm->call_depth < FREYA_MAX_CALL_DEPTH) {
+        vm->call_depth < FREYA_MAX_CALL_DEPTH &&
+        vm->frame_count < FREYA_MAX_FRAMES) {
         FreyaValue result;
         vm->call_counts[index]++;
         if (argc > 0) {

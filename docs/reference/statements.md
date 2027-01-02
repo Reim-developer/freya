@@ -508,7 +508,10 @@ If a cleanup itself fails or calls `exit`, the remaining
 cleanups still run; the first failure or exit propagates, and a
 cleanup failure or exit during unwinding never replaces the
 original error or exit. `exit` unwinds through deferred
-cleanups like a return.
+cleanups like a return. Running a cleanup does not itself count
+toward the 256 nested-call limit, so a cleanup registered in
+the frame that reaches the limit still runs; calls the cleanup
+expression itself makes count against that frame's depth.
 
 ---
 

@@ -359,6 +359,32 @@ FreyaValue freya_vm_invoke_general(FreyaVm *vm, size_t index, size_t argc,
     size_t filled = argc;
     size_t i;
     FreyaValue result = freya_value_void();
+    if (vm->frame_count >= FREYA_MAX_FRAMES) {
+        /* The frame array bound (cleanup nesting past the
+           call depth): the arguments release exactly as a
+           failed frame's owned slots do, and the caller
+           observes the recursion-limit failure. */
+        FreyaSpan span = freya_span_make(0, 0, 0, 0);
+        size_t arg;
+        if (vm->frame_count > 0) {
+            const FreyaVmFrame *caller =
+                &vm->frames[vm->frame_count - 1];
+            if (caller->ip > 0 &&
+                caller->ip <= caller->function->chunk.count) {
+                span = caller->function->chunk
+                           .spans[caller->ip - 1];
+            }
+        }
+        for (arg = 0; arg < argc; arg++) {
+            freya_value_release(
+                vm->stack[vm->stack_count - argc + arg]);
+        }
+        vm->stack_count -= argc;
+        freya_vm_runtime_error(
+            vm, span, FREYA_DIAG_RUNTIME_RECURSION,
+            "recursion limit exceeded (256 nested calls)");
+        return freya_value_void();
+    }
     frame.slots = freya_vm_frame_buffer_acquire(vm, capacity, &capacity);
     frame.capacity = capacity;
     frame.locals = locals;
@@ -776,7 +802,8 @@ int64_t freya_jit_call_helper(FreyaJitContext *context,
         context->error_code = FREYA_JIT_ERROR_VM_FAILED;
         return 0;
     }
-    if (vm->call_depth >= FREYA_MAX_CALL_DEPTH) {
+    if (vm->call_depth >= FREYA_MAX_CALL_DEPTH ||
+        vm->frame_count >= FREYA_MAX_FRAMES) {
         context->error_code = FREYA_JIT_ERROR_RECURSION_LIMIT;
         context->error_function = caller_index;
         context->error_offset = call_offset;
