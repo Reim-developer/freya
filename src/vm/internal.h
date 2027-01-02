@@ -664,7 +664,9 @@ FreyaValue freya_vm_container_share(const FreyaValue *value);
    a result of length elements, the copied prefix
    retained and void slots past it: the copy-on-write
    push, pop, and sort spine, slabbed with its fused
-   tail when the elements are tuples of one length. */
+   tail when the elements are tuples of one length,
+   and carrying a fused tail of its own when the
+   elements are enumerations. */
 FreyaValue freya_vm_array_copy(const FreyaValue *source,
                                size_t length);
 /* The copy-on-write insert, remove, and reverse

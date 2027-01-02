@@ -581,6 +581,40 @@ FreyaValue freya_value_array_raw(size_t length) {
     return value;
 }
 
+FreyaValue freya_value_array_raw_tail(size_t length,
+                                      size_t tail,
+                                      FreyaValue **tail_out) {
+    FreyaValue value = freya_value_void();
+    size_t capacity;
+    FreyaArray *array;
+    *tail_out = NULL;
+    if (tail > FREYA_ARRAY_TAIL_MAX) {
+        tail = FREYA_ARRAY_TAIL_MAX;
+    }
+    array = pool_alloc_array(length + tail, &capacity);
+    array->refcount = 1;
+    array->length = length;
+    array->capacity = capacity;
+    array->gc_trial = 0;
+    array->gc_color = FREYA_GC_BLACK;
+    array->gc_buffered = 0;
+    value.kind = FREYA_TYPE_ARRAY;
+    value.array = array;
+    if (tail > 0) {
+        /* Capacity counts the usable slots and the fused
+           tail together, as in freya_value_array_fused:
+           the tail sits in the last tail slots, past the
+           usable capacity growth and the inline push
+           spare check would otherwise write into, and
+           pool rounding only widens the usable region. */
+        value.value_aux =
+            FREYA_ARRAY_TAIL_TAG | (uint32_t)tail;
+        *tail_out = array->items + (capacity - tail);
+    }
+    freya_gc_on_allocation();
+    return value;
+}
+
 void freya_value_array_reserve(FreyaValue *value, size_t min_capacity) {
     FreyaArray *array = value->array;
     size_t tail = freya_value_array_tail_count(value);
@@ -616,7 +650,8 @@ void freya_value_array_reserve(FreyaValue *value, size_t min_capacity) {
            a tail slot: an element moved out or promoted
            to a reference place materialized a private
            slot before it escaped the items, and a
-           copy-on-write spine copy carries no tail. */
+           spine copy carries its own tail in its own
+           allocation, never a slot of this one. */
         size_t i;
         memmove(grown->items + capacity,
                 grown->items + usable,

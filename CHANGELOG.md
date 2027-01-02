@@ -230,11 +230,16 @@ the current forms.
   elements carries their payload slots in the tail of
   the array allocation instead of a private slot per
   element, growth moving the tail and repointing the
-  fused elements. Values, evaluation order, and
-  ownership are unchanged: a copy-on-write spine copy
-  retains each element into its own storage, and an
-  element moved out of the array materializes a
-  private slot before it escapes.
+  fused elements. A copy-on-write spine copy and a
+  keys, values, or elements snapshot carry the same
+  tail into the fresh allocation, fusing at most
+  sixteen range or nested-enumeration elements
+  whether the source held them fused or behind
+  private slots. Values, evaluation order, and
+  ownership are unchanged: every other element
+  retains into its own storage, and an element moved
+  out of the array materializes a private slot
+  before it escapes.
 - A `map` or `and_then` callback reached through a
   variable, a factory, a parameter, or a container read
   names its payload candidate however many such callers
