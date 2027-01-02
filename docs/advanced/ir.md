@@ -5,9 +5,7 @@ modules, the checker assigns a type and a resolution
 to every node, monomorphization replaces generic declarations
 with concrete instantiations, and lowering produces the
 intermediate representation (IR). The bytecode compiler
-consumes the IR and nothing else, so a resolution rule exists
-in exactly one place. The JIT executes bytecode, so it
-inherits the same lowering.
+consumes the IR. The JIT executes bytecode.
 
 The IR is a resolved tree, not a second syntax. Every
 expression carries its checked type, every call carries its
@@ -33,9 +31,8 @@ bytecode compiler consumes it:
   method signature.
 - Type nodes carry the operands their kind requires.
 
-A violation is a compiler bug. It is reported as a diagnostic
-at the node span, like any other compile error, instead of
-reaching bytecode compilation.
+A violation is reported as an internal error diagnostic at
+the node span, instead of reaching bytecode compilation.
 
 ## Inspecting the IR
 

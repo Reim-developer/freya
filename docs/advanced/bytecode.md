@@ -66,7 +66,7 @@ on the right.
 | INDEX_LOAD | | `array integer -> value` | Bounds-checked element load, retained. |
 | MAP_GET_OR_PROBE | | `map key -> value-or-void` | Map lookup for `get_or` and for `get(key).value_or(default)`: the stored value retained, or void when the key is absent. The default expression evaluates after the probe, and MAP_GET_OR_SELECT picks between the two, so no Maybe value is built. |
 | MAP_GET_OR_SELECT | | `value-or-void default -> value` | The second half of the fused map lookup: the probed value when it is not void, otherwise the default; the loser is released. |
-| FIELD_LOAD | u16 field | `STRUCTURE - GREATER THAN value` | Field load, retained (structures copy). |
+| FIELD_LOAD | u16 field | `structure -> value` | Field load, retained (structures copy). |
 | STORE_PATH | u16 root slot, u16 step count, steps | `value index... ->` | Store value through a field/index path from a root local. Each step is a kind byte (0 field, 1 array index, 3 map entry) plus a u16 field index; index and key values are consumed from the stack in path order. Bounds and map keys are checked during traversal, and a bare array or map spine another owner names copy-on-writes into a private clone before the store lands. |
 | LOAD_PATH | u16 root slot, u16 step count, steps | `index... -> value` | Borrowed place load through a field/index/payload path from a root local: intermediate structures, tuples, and payloads are walked by slot pointer and never copied, and only the final value is retained, dereferencing a reference field. Step kinds are 0 field, 1 array index, 2 enum payload, 3 map entry; index and key values are consumed from the stack in path order and bounds and map keys are checked during traversal. Zero steps loads the root local itself. The compiler emits it only where the load-then-step sequence could not observe a difference: field and payload steps evaluate nothing, and an index step carries a literal or plain local index; a mutating method receiver place snapshot is the one form whose index or key operands are arbitrary expressions, evaluated once into hidden locals before the load. |
 | TAKE_PATH | u16 root slot, u16 step count, steps | `index... -> value` | Like LOAD_PATH, but an unshared destination place moves its value out and is left void instead of retaining a copy. The compiler emits it only for a wider value binding inside a private hidden local it owns outright: a pattern binding in an arm with no guard and with pairwise disjoint binding places, a destructuring element, a select result, or an iterator option payload. A destination reached through a capture or reference cell, an index step, or an inline payload is shared and keeps the retained copy LOAD_PATH makes. |
@@ -80,7 +80,7 @@ on the right.
 | POW_FLOAT | | `float float -> float` | C `pow`. |
 | FLOOR_DIV_INTEGER, FLOOR_DIV_FLOAT | | `number number -> number` | Floor division; zero divisor is a runtime error. |
 | REPEAT_STRING | | `string integer -> string` or `integer string -> string` | String repeat; negative count or a result over 64 MiB is a runtime error. |
-| CONTAINS_INTEGER, CONTAINS_FLOAT, CONTAINS_BOOLEAN, CONTAINS_STRING, CONTAINS_ENUM, CONTAINS_RANGE, CONTAINS_TUPLE | | `element array -> boolean` | Array membership by scalar, enumeration, or range equality. |
+| CONTAINS_INTEGER, CONTAINS_FLOAT, CONTAINS_BOOLEAN, CONTAINS_STRING, CONTAINS_ENUM, CONTAINS_RANGE | | `element array -> boolean` | Array membership by scalar, enumeration, or range equality. |
 | SUBSTRING | | `string string -> boolean` | Byte-wise substring test. |
 | IN_RANGE | | `integer range -> boolean` | Range membership. |
 | SLICE_ARRAY, SLICE_STRING | u8 flags | `value integer integer -> value` | Copy a slice; flags mark omitted bounds. Out-of-range bounds are a runtime error, never clamped. |
@@ -88,20 +88,20 @@ on the right.
 | RANGE_START, RANGE_END, RANGE_INCLUSIVE | | `range -> integer/integer/boolean` | Range parts, for loop compilation. |
 | BUILD_ENUM | u16 enumeration, u16 variant | `payload -> enumeration` | Build an enumeration value; unit variants consume a void payload. |
 | BUILD_ENUM_FUSED | u16 enumeration, u16 variant, u16 payload structure or 65535, u16 count, count u16 field indexes for a structure payload, u16 fused count, fused count triples of u16 source position, u16 enumeration, u16 variant | `value... -> enumeration` | Build an enumeration whose payload is a tuple construction (payload structure 65535, values are the elements in order) or a structure construction (values are field values in source order, each field index saying where it lands). The payload slot is part of the payload field slab allocation, and the value at each fused source position is the payload of the named enumeration variant, its slot in the slab tail past the payload fields and the element or field holding the enumeration value pointing into that tail. A retained copy allocates its own payload slot, and a take that moves an enumeration out of its element, field, or payload materializes a private slot before it escapes. |
-| ENUM_TAG | | `ENUMERATION - GREATER THAN integer` | Variant index of an owned enumeration value, releasing it. The compiler emits ENUM_TAG_PATH for every tag test on a local place, so this form serves owned temporaries. |
-| ENUM_PAYLOAD | | `ENUMERATION - GREATER THAN payload` | Retained payload copy, for match binding. |
-| EQ_ENUM, NE_ENUM | | `ENUMERATION ENUMERATION - GREATER THAN boolean` | Variant and scalar payload equality. |
+| ENUM_TAG | | `enumeration -> integer` | Variant index of an owned enumeration value, releasing it. The compiler emits ENUM_TAG_PATH for every tag test on a local place, so this form serves owned temporaries. |
+| ENUM_PAYLOAD | | `enumeration -> payload` | Retained payload copy, for match binding. |
+| EQ_ENUM, NE_ENUM | | `enumeration enumeration -> boolean` | Variant and scalar payload equality. |
 | EQ_RANGE, NE_RANGE | | `range range -> boolean` | Range equality. |
 | CALL_METHOD | u16 function, u16 argc, u16 writeback slot | `arg... -> value` | Call an implement method; on return, local 0 (`SELF`) is moved back into the caller's writeback slot, or discarded when the slot is 0xFFFF. A self slot shared through a capture or reference cell copies its pointee instead, so the shared place keeps its value. |
 | TAKE_LOCAL | u16 slot | `-> value` | Move a plain local onto the stack, leaving void in the slot, with no retain. A slot holding a capture or reference cell keeps its pointee and pushes a retained copy, exactly as LOAD_LOCAL does. Emitted for a plain local method receiver moving into its call, by the JIT method splice exit for the writeback move, and for the proven last read of a `VALUE` structure, tuple, or enumeration binding, which transfers instead of copying. |
-| MAKE_DYNAMIC | u8 mode, u16 count, count u16 entries | `TRAIT-name concrete-name value - GREATER THAN DYNAMIC`, or `TRAIT-name SHARED DYNAMIC - GREATER THAN DYNAMIC` for an upcast | Build a trait object: the concrete value plus a vtable of count entries (function indexes, or the `Maybe OF T` enumeration index for a `SHARED DYNAMIC Iterator OF T` built from an iterable). The mode selects a concrete, abstract, upcast, or iterator conversion, each written with `AS` in source; an upcast copies the selected vtable slots from the source `DYNAMIC` value. |
-| CALL_DYNAMIC | u16 slot, u16 argc, u8 variable-self | `SHARED DYNAMIC arg... - GREATER THAN value` | Call the trait method in vtable slot of a trait object. When variable-self is set, the mutated concrete value is written back into the shared `DYNAMIC` value, so every alias observes it. |
+| MAKE_DYNAMIC | u8 mode, u16 count, count u16 entries | `trait-name concrete-name value -> dynamic`, or `trait-name shared-dynamic -> dynamic` for an upcast | Build a trait object: the concrete value plus a vtable of count entries (function indexes, or the `Maybe OF T` enumeration index for a `SHARED DYNAMIC Iterator OF T` built from an iterable). The mode selects a concrete, abstract, upcast, or iterator conversion, each written with `AS` in source; an upcast copies the selected vtable slots from the source `DYNAMIC` value. |
+| CALL_DYNAMIC | u16 slot, u16 argc, u8 variable-self | `shared-dynamic arg... -> value` | Call the trait method in vtable slot of a trait object. When variable-self is set, the mutated concrete value is written back into the shared `DYNAMIC` value, so every alias observes it. |
 | MAKE_CELL | | `value -> cell` | Box a captured `MUTABLE VALUE VARIABLE` value in a shared cell. Only `MUTABLE VALUE VARIABLE` bindings captured by an anonymous function are boxed. |
 | LOAD_RAW_LOCAL | u16 slot | `-> value` | Push a local without dereferencing a cell; used to capture a `MUTABLE VALUE VARIABLE` cell itself. LOAD_LOCAL and STORE_LOCAL dereference cells transparently. |
-| MAKE_CLOSURE | u16 function, u16 capture count | `CAPTURE... - GREATER THAN closure` | Build a closure value: function index plus captured values (cells for `MUTABLE VALUE VARIABLE` captures, copies otherwise). A named function value is a closure with zero captures. |
+| MAKE_CLOSURE | u16 function, u16 capture count | `capture... -> closure` | Build a closure value: function index plus captured values (cells for `MUTABLE VALUE VARIABLE` captures, copies otherwise). A named function value is a closure with zero captures. |
 | CALL_VALUE | u16 argc | `closure arg... -> value` | Call a closure; captures become locals after the parameters. |
 | MAKE_ITERATOR | u8 source kind, u16 aux | `source -> iterator` | Wrap an array, string, range, or user iterator (aux is the `next` function index) as lazy adapter state. |
-| ITER_NEXT | u16 enumeration | `iterator - GREATER THAN Maybe OF T` | Pull one element from adapter state; the operand is the concrete `Maybe OF T` enumeration index. |
+| ITER_NEXT | u16 enumeration | `iterator -> Maybe OF T` | Pull one element from adapter state; the operand is the concrete `Maybe OF T` enumeration index. |
 | BUILD_TUPLE | u16 count | `value... -> tuple` | Build a tuple from count values, in order. Tuple element load and store reuse FIELD_LOAD and STORE_PATH field steps. |
 | BUILD_TUPLE_FUSED | u16 count, u16 fused count, fused count triples of u16 source position, u16 enumeration, u16 variant | `value... -> tuple` | Build a tuple like BUILD_TUPLE, except the value at each fused source position is the payload of the named enumeration variant: the payload slot is the tail of the tuple slab allocation and the element holds the enumeration value pointing into that tail. A retained copy allocates its own payload slot, and a take that moves the enumeration out of its element materializes a private slot before it escapes. |
 | TO_STRING_INTEGER / TO_STRING_FLOAT / TO_STRING_BOOLEAN | - | `scalar -> string` | Format with the same rule as print. Emitted only by interpolations wider than 64 pieces, which concatenate pieces with CONCAT. |
@@ -119,12 +119,8 @@ on the right.
 
 ## Baseline JIT
 
-On x86-64 and ARM64 under Linux, macOS, and Windows, hot
-functions compile from this bytecode to
-native code: scalar functions on a scalar-slot path, every other
-function, generator bodies included, on a general path over
-`FreyaValue` frame slots. The paths, threshold, eligibility,
-and ownership rules are specified in [Baseline JIT](jit.md).
+Hot functions compile from this bytecode to native code; see
+[Baseline JIT](jit.md).
 
 ---
 

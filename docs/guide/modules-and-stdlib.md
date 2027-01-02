@@ -190,4 +190,4 @@ See [std/json](../stdlib/json.md) for the semantics.
 
 ---
 
-Previous: [Errors and testing](errors-and-testing.md) | Next: [Lexical structure](../reference/lexical.md)
+Previous: [Errors and testing](errors-and-testing.md) | Next: [Packages](packages.md)

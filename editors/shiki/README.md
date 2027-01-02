@@ -4,7 +4,7 @@ The [Freya](https://github.com/Reim-developer/freya) TextMate
 grammar packaged for [Shiki](https://shiki.style) syntax
 highlighting in TypeScript documentation tooling. The grammar
 is the same `freya.tmLanguage.json` the VS Code extension
-ships; a test asserts the two copies stay identical.
+ships.
 
 The package version follows the Freya version whose syntax
 the grammar highlights: version `0.3.0` of this package

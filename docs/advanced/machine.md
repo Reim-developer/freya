@@ -5,17 +5,14 @@ calling convention, its SIMD width and baseline features, and
 the instruction-selection patterns the JIT may lower to
 SIMD or assembly kernels. One table per target (x86-64, ARM64,
 and a portable description with no patterns) is the source
-the kernel dispatch and the JIT consult, so a pattern
-exists in exactly one place.
+the kernel dispatch and the JIT consult.
 
 ## Patterns
 
 A pattern is listed only with a kernel whose result is
 identical to the scalar semantics for every input, including
-overflow and NaN behavior, and only above the minimum length
-where A/B measurement against the scalar path shows a gain.
-Below that length, dispatch selects the scalar path, because
-vector setup costs more than it saves.
+overflow and NaN behavior. Below the minimum length,
+dispatch selects the scalar path.
 
 | Pattern | Lowering | Minimum length |
 | --- | --- | --- |
@@ -43,15 +40,12 @@ because the CPUID bit alone faults on systems that do not
 save YMM registers.
 
 The baseline kernels are hand-written assembly (GNU syntax
-for Linux and macOS on both architectures, MASM twins for
+for Linux and macOS on both architectures, MASM for
 Windows x86-64) with portable C fallbacks elsewhere; the
 AVX2 kernels are intrinsics behind the runtime check. Every
-kernel touches only caller-saved registers, never reads or
-writes outside its length-bounded buffers, and is
-differential-tested against its portable fallback over
-hostile lengths and values. Windows ARM64 takes the portable
-fallback, because its toolchain has no assembler rule for
-the kernel sources.
+kernel touches only caller-saved registers and never reads
+or writes outside its length-bounded buffers. Windows ARM64
+takes the portable fallback.
 
 ## Calling conventions
 
@@ -66,4 +60,4 @@ if the description ever disagrees with the compiled target.
 
 ---
 
-Previous: [Benchmarks](benchmarks.md)
+Previous: [Benchmarks](benchmarks.md) | Next: [FreyaLSP: the language server](lsp.md)

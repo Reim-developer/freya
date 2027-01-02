@@ -1,23 +1,10 @@
 # Freya icon
 
-The Freya mascot is a goofy pink hippopotamus: flat
-geometric facets, round ears, a wide snout, white buck
-teeth, an open drooling mouth, and one winking eye. It is
-deliberately not a letterform and not a generic animal
-silhouette; the pink mass, the ears, and the white teeth
-are the recognition cues, and they survive at 16 pixels,
-where the drool and the wink simply drop out.
-
 ## Source and variants
 
-`freya-source.png` is the source artwork supplied by the
-project owner: the hippo and the word "Freya" tightly
-cropped on a full-bleed teal ground, with no white corners
-and no excess margin. Every other file here is derived
-from it by `derive.py`. The teal ground is part of the
-artwork and stays full-bleed in every variant, so the
-mark reads the same on light and dark surfaces. The
-script writes:
+`freya-source.png` is the source artwork: the hippo and the
+word "Freya" on a full-bleed teal ground. Every other file
+here is derived from it by `derive.py`. The script writes:
 
 - `freya-16.png` to `freya-512.png`: the text-free hippo,
   for installers, favicons, file icons, and other small

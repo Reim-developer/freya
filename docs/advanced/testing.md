@@ -68,7 +68,7 @@ sorted path order, with the same per-test reporting, `--filter`,
 `--list`, and `--nocapture` as discovery. The declaration is the
 suite: a `*_test.frey` file in the project that no test target
 declares is a diagnostic naming the file and the declaration to
-add, and nothing runs, so the suite is never a silent subset.
+add, and nothing runs.
 The project scan skips hidden directories and the root `build/`
 output, which is not project source; packages resolve through
 the FreyaPackages store, never a `vendor/` directory.
@@ -84,12 +84,7 @@ needs no project at all. With no path arguments and no
 
 A test target builds no artifact. `freya build` checks its
 entry and test blocks during analysis. Selecting a test target to build
-(`freya build app-tests`) is a diagnostic naming `freya test`,
-and a binary or library may not depend on a test target, because
-there is no artifact to depend on; a test target may depend on
-the library it tests. `freya new` scaffolds the shape: a
-`tests/<name>_test.frey` module and its `freya_test` declaration,
-so `freya test` runs in a new project from the first minute.
+(`freya build app-tests`) is a diagnostic naming `freya test`.
 
 Files run in sorted path order and tests in declaration order
 within their file: the order is deterministic and never depends on
@@ -113,7 +108,7 @@ END
 The name is a string literal: non-empty, without a newline, and
 unique within its file (a duplicate is a type error in test mode).
 `skip` marks a test that is reported as skipped and not run; its
-body is still type-checked, so a skipped test cannot rot silently.
+body is still type-checked.
 
 Test blocks are not part of the ordinary program. `freya run`,
 `freya check`, and `freya disasm` ignore test, setup, and teardown
@@ -138,37 +133,11 @@ data explicit in the test.
 
 ## Assertions
 
-Three assertion vocabularies exist; each has one job, and
-new code picks by where the check lives:
-
 | Where | Vocabulary |
 |---|---|
-| Inside a program or a native `TEST` block | The builtin `assert` / `assert_eq` family below |
-| An external suite driving a program (spawning it, staging files, comparing output) | Hippo `Context` checks (`check`, `eq_integer`, `eq_string`, ...); see [Hippo](../guide/hippo.md) |
-| A program already using the `std::testing` harness | `std::testing`, kept for compatibility; new code does not start there |
-
-Assertions are builtins, usable in any code, not only in tests:
-
-| Assertion | Meaning |
-|---|---|
-| `assert(condition)` / `assert(condition, message)` | Fail when the condition is false. |
-| `assert_eq(actual, expected)` / `assert_eq(actual, expected, message)` | Fail when the values differ, reporting both. |
-| `assert_ne(actual, expected)` / `assert_ne(actual, expected, message)` | Fail when the values are equal. |
-| `assert_true(condition)` / `assert_true(condition, message)` | Fail when the condition is false. |
-| `assert_false(condition)` / `assert_false(condition, message)` | Fail when the condition is true. |
-
-`assert_eq` and `assert_ne` compare structurally: scalars,
-strings, characters, ranges, and arrays, tuples, enumerations, structures, maps,
-and sets built from them. This is wider than `EQUAL`, which has no
-array or structure form; the assertion is the explicit structural
-comparison, and map and set comparison is order-insensitive like
-collection `EQUAL`. Function values, iterators, `void`, and bare type
-parameters have no structural equality and are type errors.
-Comparison has no depth cap: values nested however deep compare
-by their contents, and cyclic values terminate because a pair of
-containers already being compared is assumed equal. Only the
-failure display is depth-capped and truncated, showing `...`
-past the cap.
+| Inside a program or a native `TEST` block | The builtin assertions in [Builtins](../reference/builtins.md#assertions) |
+| An external suite driving a program (spawning it, staging files, comparing output) | Hippo `Context` checks; see [Hippo](../guide/hippo.md) |
+| Labeled checks with a counting harness | `std::testing`; see [std/testing](../stdlib/testing.md) |
 
 A failure is a runtime error at the assertion's location, so an
 assertion inside a helper function reports the helper's line:
@@ -184,20 +153,12 @@ arrays as `ARRAY 1, 2 END`, structures as `NEW Point(x: 1, y: 2)`, enumerations 
 
 ## Example tests
 
-A structured `COMMENT` block before a declaration or a member
-declaration may carry an `EXAMPLE` section and an `OUTPUT`
-section; see [Lexical structure](../reference/lexical.md). The
-example is then an example test: `freya test` executes it as a
+The structured `COMMENT` example form is specified in
+[Lexical structure](../reference/lexical.md). Under
+`freya test` an example with an `OUTPUT` section runs as a
 test named for its declaration, for example `example for add`
-or `example for Point.x`, and compares its stdout exactly
-with the `OUTPUT` text, each line terminated by a newline,
-blank lines included. The long form `OUTPUT WITHOUT TRAILING
-NEWLINE`, closed by `END OUTPUT WITHOUT TRAILING NEWLINE`,
-compares exactly with no final newline. A mismatch fails the
-test and shows the expected and actual stdout. An example
-without an `OUTPUT` section is type-checked on every build
-and never executed, and an ordinary run never executes an
-example.
+or `example for Point.x`; a mismatch fails the test and shows
+the expected and actual stdout.
 
 ## Setup and teardown
 
@@ -260,8 +221,7 @@ filtered-out tests and file errors when either is nonzero. Exit
 status is 0 only when every selected test passes. It is 1 on any
 test failure, any file error, an empty selection (no tests
 found, or a filter matching nothing), an undeclared test file
-in a project, or a project declaring no test target, so a
-misconfigured suite cannot pass silently. It is 2 on a usage or discovery error:
+in a project, or a project declaring no test target. It is 2 on a usage or discovery error:
 unknown option, missing path, or a path that is neither a `.frey`
 file nor a directory.
 

@@ -362,4 +362,4 @@ table is in [Expressions](expressions.md#operator-precedence).
 
 ---
 
-Previous: [Modules and the standard library](../guide/modules-and-stdlib.md) | Next: [Types](types.md)
+Previous: [Installing Freya](../guide/install.md) | Next: [Types](types.md)

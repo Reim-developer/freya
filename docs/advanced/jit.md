@@ -43,10 +43,7 @@ covers AAPCS64 on Linux and macOS and the Windows ARM64 ABI;
 generated code never touches x18, which macOS and Windows
 reserve. No runtime CPU feature checks are needed: the emitted
 instruction subsets (SSE2 doubles on x86-64, base AArch64 with
-FP64) are architectural baselines of both targets. The test
-suite asserts on every supported cell that scalar and heap
-programs actually compile (`jit_compiled` statistics), so a cell
-cannot silently degrade to the VM.
+FP64) are architectural baselines of both targets.
 
 Executable memory is W^X on every platform: mapped or allocated
 writable, filled, then flipped to read-execute, never writable
@@ -71,8 +68,8 @@ Two platform notes are exact:
   through a generated frame (for example a fault inside a
   helper) unwinds it correctly, restoring the callee-saved
   registers and the stack pointer.
-  Freya's own errors never unwind this way -- helpers return
-  error codes and generated code exits through its epilogue --
+  Freya's own errors never unwind this way: helpers return
+  error codes and generated code exits through its epilogue.
   This applies to foreign exceptions and stack walking by
   debuggers and profilers. One limit remains:
   a function whose native code exceeds the ARM64 `.xdata`
@@ -88,9 +85,8 @@ Two platform notes are exact:
   ARM64 fallback when `MAP_JIT` is unavailable. The fallback is
   explicit and still W^X: `MAP_JIT` first, then plain
   `mmap`/`mprotect`, then the VM. The entitlements file ships
-  in the repository at `packaging/macos/freya.entitlements`,
-  and the release workflow signs the macOS distribution binary
-  with it under the hardened runtime and verifies the result.
+  in the repository at `packaging/macos/freya.entitlements`;
+  a distributor signing under the hardened runtime uses it.
   Without the entitlements the mappings fail and every function
   falls back to the VM with identical semantics. A binary that is
   not under the hardened runtime compiles and runs native code on

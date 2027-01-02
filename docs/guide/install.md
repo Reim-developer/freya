@@ -94,5 +94,5 @@ From 1.0, breaking changes require a major release.
 
 ---
 
-Previous: [Packages](packages.md) |
-Next: [FFI and embedding](ffi-and-embedding.md)
+Previous: [Build system](build-system.md) |
+Next: [Lexical structure](../reference/lexical.md)

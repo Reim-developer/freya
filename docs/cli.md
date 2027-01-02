@@ -51,16 +51,9 @@ The entry file extension is not enforced; any readable file is
 accepted. Imports name a crate and a module in its declared tree
 (`FROM std IMPORT strings`);
 see [Modules](reference/modules.md#import-rules). `run`, `check`, and
-`disasm` all operate on the whole multi-file program. Diagnostics
-have the form `file:line:column: error[E0401]: message`, followed
-by the source snippet with a caret label, the expected and found
-types when both are known, a `= help:` line naming the fix, and
-a `= note:` block when the error carries one (for example the
-standard library roots searched). A file that cannot be read is
-reported with the operating-system reason, so a missing file and
-a directory read differently: `cannot read 'x.frey': No such
-file or directory` against `cannot read '.': Is a directory`.
-The codes are catalogued in [Error codes](reference/errors.md). Source files may
+`disasm` all operate on the whole multi-file program. The
+diagnostic form and error codes are specified in
+[Errors and diagnostics](reference/errors.md). Source files may
 carry LF, CRLF, or CR line endings, mixed in one file; see
 [Lexical structure](reference/lexical.md#source-text). The standard
 streams are binary on every platform: `print` terminates lines
@@ -157,8 +150,8 @@ Each function shows its arity and local slot count, then one line
 per instruction with byte offset, opcode, operands, constant
 annotation, and source line. The instruction set is specified in
 [Bytecode reference](advanced/bytecode.md). With `--ir`, the
-command prints the typed intermediate representation both
-JIT consume instead of bytecode; see
+command prints the typed intermediate representation instead
+of bytecode; see
 [Intermediate representation](advanced/ir.md). Exit status
 follows `check`.
 
@@ -260,7 +253,7 @@ are paths even when they start with `-`.
 
 Exit status is 0 only when every selected test passes. It is 1 on
 any test failure, any file error, or an empty selection (no tests
-found, or a filter matching nothing), It is 2 on a usage or discovery error:
+found, or a filter matching nothing). It is 2 on a usage or discovery error:
 unknown option, a missing `--filter` value, a missing path, or a
 path that is neither a `.frey` file nor a directory. Discovery,
 order, setup and teardown, output capture, and the summary format
@@ -400,7 +393,6 @@ $ freya repl
 80
 ```
 
-An interactive session .
 Declarations (functions, structures, imports, and the rest) and
 bindings persist across inputs, a bare expression prints its
 value, and a multiline block continues with the `...` prompt
@@ -492,24 +484,14 @@ unavailable in that build and exits with status 2.
 
 ## Installing and the install layout
 
-An install contains `bin/freya` and `bin/freya-lsp`, the
-static libraries under `lib/`, the public headers under
-`include/freya/`, and the Freya standard library under
-`share/freya/std/`. No configuration is needed for the
-standard library: `FROM std IMPORT <name>` searches
-a non-empty `$FREYA_STD` alone when set (an invalid value
-fails naming `FREYA_STD`, with no fallback), otherwise
-the executable directory and its ancestors for `std/` and
-`share/freya/std/`, then `./std`;
-see [Standard library overview](stdlib/index.md#resolution).
-When no standard library is found, the diagnostic says so,
-lists the roots searched in a note block, and names the fix:
-reinstall Freya, or set `FREYA_STD` to the directory
-containing the standard library modules. `freya doctor`
-verifies an install, standard library included, before a
-build depends on it.
+The install layout is specified in
+[Installing Freya](guide/install.md), and standard library
+resolution in
+[Standard library overview](stdlib/index.md#resolution).
+`freya doctor` verifies an install, standard library
+included, before a build depends on it.
 
 ---
 
-Previous: [std/testing](stdlib/testing.md) | Next: [Native testing](advanced/testing.md)
+Previous: [std/deps](stdlib/deps.md) | Next: [Native testing](advanced/testing.md)
 

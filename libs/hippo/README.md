@@ -8,12 +8,10 @@ directories, and a runner with filter, list, and shard
 selection. It is a package in `libs/hippo` of the Freya
 repository, not part of the standard library.
 
-Hippo suites drive a program from outside: spawning
-processes, staging files, and comparing bytes. Unit tests
-inside a module use native `TEST "...":` blocks and
-`freya test`. A Hippo suite is a value listing its tests
-explicitly; registration does not use scanning or naming
-conventions.
+A Hippo suite is a value listing its tests explicitly;
+registration does not use scanning or naming conventions.
+Unit tests inside a module use native `TEST "...":` blocks
+and `freya test`.
 
 Depend on it explicitly from `deps.frey`, naming the
 subdirectory and the exact revision:
@@ -32,13 +30,9 @@ PUBLIC FUNCTION manifest(IMMUTABLE VALUE d: deps::Deps) RETURNS IMMUTABLE VALUE 
 END FUNCTION manifest
 ```
 
-`freya pkg install` installs only this directory,
-read-only, into the FreyaPackages store at
-`FreyaPackages/hippo@0.1.0/` and locks the pin and tree
-hash in `freya.lock`. No `vendor/` directory is created
-and no crate declaration in `build.frey` is needed: the
-declared dependency resolves through the store. Then
-import it by crate name:
+`freya pkg install` installs only this directory into the
+FreyaPackages store and locks the pin and tree hash in
+`freya.lock`. Then import it by crate name:
 
 ```freya fragment
 FROM hippo IMPORT hippo
@@ -66,26 +60,11 @@ any failure, 2 on a bad argument. Each failure prints
 as `FAIL <suite>::<test>: <check>: <detail>` and the
 run ends with a summary line.
 
-The modules are `hippo::assert` (Context, Outcome, byte
-comparison), `hippo::suite` (TestCase, Suite, the
-runner; split across `src/suite.frey` and
-`src/runner.frey`, which form the one module),
-`hippo::process` (spawning the program under test
-through `std::process` Command, with captured output,
-environment control, and timeout), and `hippo::fixture`
-(temporary directories and file comparison). The root
-`mod.frey` re-exports all of them; import one module
-directly with `FROM hippo IMPORT assert`.
-
-The full guide is
-[docs/guide/hippo.md](../../docs/guide/hippo.md). The
-runnable example suite is
-[examples/suite](examples/suite) (`freya pkg install`,
-then `freya run src/main.frey` from that directory), and
-Hippo's own tests are
-[tests/hippo_test.frey](tests/hippo_test.frey)
-(`freya test libs/hippo/tests/hippo_test.frey` from the
-repository root).
+The modules are `hippo::assert`, `hippo::suite`,
+`hippo::process`, and `hippo::fixture`; import one module
+directly with `FROM hippo IMPORT assert`. The full guide is
+[docs/guide/hippo.md](../../docs/guide/hippo.md), and the
+runnable example suite is [examples/suite](examples/suite).
 
 ## License
 

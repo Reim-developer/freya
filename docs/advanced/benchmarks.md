@@ -39,19 +39,14 @@ tooling.
 - Each timed run is a fresh process.
 - The report gives median, minimum, and maximum wall time.
 - Compare medians only between runs on the same machine in the
-  same session, alternating the two binaries. Absolute numbers
-  are not recorded in this repository.
+  same session, alternating the two binaries.
 - A change is an improvement only when the median moves by more
   than the run-to-run spread. Otherwise raise `--runs` and
   rerun.
 - The suite verifies checksums and does not assert a speed.
 
-`freya bench` repeats one program's `main` in process. It
-loads, checks, and compiles the file before timing, then
-executes the compiled program once per run on a fresh VM.
-Process startup and front-end cost are excluded; JIT
-compilation during each run is included. Side effects outside
-the VM persist across runs; VM state does not.
+Timing one program in process is `freya bench`; see
+[Command line reference](../cli.md#freya-bench).
 
 ---
 
