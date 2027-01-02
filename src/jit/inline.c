@@ -58,7 +58,18 @@
    cleanup call enters at the callee depth. A generator or
    asynchronous frame in the splice chain keeps a defer body in
    its own frame: the chain frame suspends with its records
-   packed against the saved stack, which names no segment. */
+   packed against the saved stack, which names no segment. A
+   core method that enters no function and suspends nothing
+   splices with its body the same way: its only frame-naming
+   operand, the writeback slot, rebases into the inline locals
+   at the transform copy, so the collection probe, array push,
+   enumeration, and cold inline forms and the shared helper
+   alike observe and write the merged frame's slot, and a hot
+   callee or callback mutating a local collection pays no
+   native frame for the method. Iterator methods, array sort,
+   and the task, channel, and callback methods keep the callee
+   unspliced: they enter a function, name place locals in
+   trailing operands, block, or suspend. */
 
 /* A match over a few enumeration variants compiles past
    100 bytecode bytes, so the callee budget covers that
@@ -203,8 +214,7 @@ static void builder_free(Builder *builder) {
 
 /* The Maybe and Result map and and_then core methods, the
    one core-method shape the transform rewrites (see the
-   header). Every other core method keeps the shared
-   helper, and a callee containing one stays unspliced. */
+   header). */
 static int core_map_method(uint16_t method) {
     return method == FREYA_CORE_OPTION_MAP ||
            method == FREYA_CORE_OPTION_AND_THEN ||
@@ -230,6 +240,103 @@ static int core_map_site(const FreyaCompiledProgram *program,
            freya_jit_read_u16(chunk, ip + 7) <
                program->enum_count &&
            depth >= 2 && caller_max_locals + 2 <= 65536;
+}
+
+/* Whether the core-method instruction at ip splices with
+   its callee body: a method that enters no other function
+   and suspends nothing, whose only frame-naming operand
+   is the writeback slot the transform rebases into the
+   inline locals, exactly as a method call writeback
+   rebases. The operands stand on the operand stack the
+   splice offsets, the inline probe, push, enum, and cold
+   forms and the shared helper alike read the rebased
+   slot in the merged frame, and the helper resolves its
+   span in the callee through the frame attribution, so a
+   hot callee or callback pushing, popping, inserting,
+   removing, or probing a local collection splices
+   instead of paying a native frame per trip while the
+   same body written in the caller ran inline. Excluded
+   stay the methods that call back or pull: every
+   iterator method (a pull enters the iterator and the
+   adapter callbacks), the map and and_then rewrites
+   above, and array sort (its comparator enters a
+   function and its trailing place operands name frame
+   locals the helper decodes from the original chunk),
+   and the task, future, channel, join-handle, and
+   callback methods, which block, suspend, or name
+   foreign identity. Those keep the callee unspliced. */
+static int core_method_spliceable(const FreyaChunk *chunk,
+                                  size_t ip, size_t length,
+                                  size_t max_locals) {
+    uint16_t method;
+    uint16_t argc;
+    uint16_t writeback;
+    if (length != 9 || ip + 9 > chunk->count) {
+        return 0;
+    }
+    method = freya_jit_read_u16(chunk, ip + 1);
+    argc = freya_jit_read_u16(chunk, ip + 3);
+    writeback = freya_jit_read_u16(chunk, ip + 5);
+    if (argc < 1 || argc > 3 ||
+        (writeback != 0xFFFFu && writeback >= max_locals)) {
+        return 0;
+    }
+    switch ((FreyaCoreMethod)method) {
+    case FREYA_CORE_OPTION_IS_SOME:
+    case FREYA_CORE_OPTION_IS_NONE:
+    case FREYA_CORE_OPTION_VALUE_OR:
+    case FREYA_CORE_RESULT_IS_SUCCESS:
+    case FREYA_CORE_RESULT_IS_FAILURE:
+    case FREYA_CORE_RESULT_VALUE_OR:
+    case FREYA_CORE_ARRAY_PUSH:
+    case FREYA_CORE_ARRAY_POP:
+    case FREYA_CORE_ARRAY_INSERT:
+    case FREYA_CORE_ARRAY_REMOVE:
+    case FREYA_CORE_ARRAY_CONTAINS:
+    case FREYA_CORE_ARRAY_REVERSE:
+    case FREYA_CORE_ARRAY_JOIN:
+    case FREYA_CORE_ARRAY_CLEAR:
+    case FREYA_CORE_STRING_SPLIT:
+    case FREYA_CORE_STRING_TRIM:
+    case FREYA_CORE_STRING_STARTS_WITH:
+    case FREYA_CORE_STRING_ENDS_WITH:
+    case FREYA_CORE_STRING_CONTAINS:
+    case FREYA_CORE_STRING_REPLACE:
+    case FREYA_CORE_STRING_UPPER:
+    case FREYA_CORE_STRING_LOWER:
+    case FREYA_CORE_STRING_PARSE_INTEGER:
+    case FREYA_CORE_STRING_PARSE_FLOAT:
+    case FREYA_CORE_STRING_PARSE_I32:
+    case FREYA_CORE_STRING_PARSE_U32:
+    case FREYA_CORE_STRING_PARSE_U64:
+    case FREYA_CORE_STRING_PARSE_F32:
+    case FREYA_CORE_WRAPPING_ADD:
+    case FREYA_CORE_WRAPPING_SUB:
+    case FREYA_CORE_WRAPPING_MUL:
+    case FREYA_CORE_STRING_BYTE_LEN:
+    case FREYA_CORE_STRING_BYTES:
+    case FREYA_CORE_STRING_BYTE_AT:
+    case FREYA_CORE_STRING_CHARS:
+    case FREYA_CORE_MAP_GET:
+    case FREYA_CORE_MAP_GET_OR:
+    case FREYA_CORE_MAP_INSERT:
+    case FREYA_CORE_MAP_REMOVE:
+    case FREYA_CORE_MAP_CONTAINS:
+    case FREYA_CORE_MAP_KEYS:
+    case FREYA_CORE_MAP_VALUES:
+    case FREYA_CORE_MAP_ENTRIES:
+    case FREYA_CORE_SET_ADD:
+    case FREYA_CORE_SET_REMOVE:
+    case FREYA_CORE_SET_CONTAINS:
+    case FREYA_CORE_SET_ELEMENTS:
+    case FREYA_CORE_COLLECTION_IS_EMPTY:
+    case FREYA_CORE_COLLECTION_CLEAR:
+    case FREYA_CORE_CONTAINER_CLONE:
+    case FREYA_CORE_CONTAINER_SHARE:
+        return 1;
+    default:
+        return 0;
+    }
 }
 
 /* Bytes the generated map or and_then sequence adds
@@ -452,7 +559,11 @@ static int core_map_suffix(Builder *builder, size_t function_index,
 
 /* Call-like and frame-identity opcodes a general leaf must not
    contain: anything that enters another function or suspends.
-   Closure creation is a leaf opcode: its operands are the
+   A spliceable core method is the one exception the scan
+   admits beside this list: it enters nothing, and its
+   writeback slot rebases into the inline locals at the
+   transform copy. Closure creation is a leaf opcode: its
+   operands are the
    closure function index and the capture count, and the
    capture values are already on the operand stack, retained
    by the capture loads the transform remaps to the inline
@@ -1106,11 +1217,14 @@ static int inline_callees(const FreyaCompiledProgram *program,
    its watermark rebases into the inline locals and its
    record names the segment bound, so the cleanup runs in
    the callee's destruction order without a callee frame.
-   Every other core
-   method, builtin, and std calls, iteration, and
-   suspension keep the callee unspliced, exactly as the
-   leaf rule did: their operands or suspension state name
-   the callee frame itself. */
+   A core method that enters no function splices the same
+   way, its writeback slot rebased into the inline locals
+   so the inline forms and the shared helper alike write
+   the merged frame's slot the callee frame's slot became.
+   Every other core method, builtin, and std calls,
+   iteration, and suspension keep the callee unspliced,
+   exactly as the leaf rule did: their operands or
+   suspension state name the callee frame itself. */
 static int callee_plan(const FreyaCompiledProgram *program,
                        size_t callee_index, uint16_t argc,
                        int general, int allow_captures,
@@ -1181,7 +1295,12 @@ static int callee_plan(const FreyaCompiledProgram *program,
         if (length == 0) {
             return 0;
         }
-        if (general ? !general_leaf_opcode(opcode)
+        if (general ? !general_leaf_opcode(opcode) &&
+                          !(opcode ==
+                                FREYA_OPCODE_CALL_CORE_METHOD &&
+                            core_method_spliceable(
+                                &callee->chunk, ip, length,
+                                callee->max_locals))
                     : opcode == FREYA_OPCODE_CALL || length > 5) {
             leaf = 0;
             if (opcode != FREYA_OPCODE_CALL &&
@@ -1190,14 +1309,17 @@ static int callee_plan(const FreyaCompiledProgram *program,
                 opcode != FREYA_OPCODE_CALL_DYNAMIC &&
                 opcode != FREYA_OPCODE_MAKE_CLOSURE &&
                 !(opcode == FREYA_OPCODE_CALL_CORE_METHOD &&
-                  length == 9 &&
-                  ip + 9 <= callee->chunk.count &&
-                  core_map_method(freya_jit_read_u16(
-                      &callee->chunk, ip + 1)) &&
-                  freya_jit_read_u16(&callee->chunk, ip + 3) ==
-                      2 &&
-                  freya_jit_read_u16(&callee->chunk, ip + 5) ==
-                      0xFFFFu)) {
+                  (core_method_spliceable(
+                       &callee->chunk, ip, length,
+                       callee->max_locals) ||
+                   (length == 9 &&
+                    ip + 9 <= callee->chunk.count &&
+                    core_map_method(freya_jit_read_u16(
+                        &callee->chunk, ip + 1)) &&
+                    freya_jit_read_u16(&callee->chunk,
+                                       ip + 3) == 2 &&
+                    freya_jit_read_u16(&callee->chunk,
+                                       ip + 5) == 0xFFFFu)))) {
                 spliceable = 0;
             }
         }
@@ -1691,7 +1813,14 @@ static int inline_callees(const FreyaCompiledProgram *program,
                remains, so a site can always splice its
                first candidate. A direct or method site
                has one candidate and keeps the remaining
-               budget as before. */
+               budget, less a reserve of one ordinary
+               callee and one map sequence per guarded
+               site after it: a crowd of small direct
+               callees ahead of a guarded site - each now
+               spliceable where a core method once kept it
+               in its own frame - must not spend the whole
+               budget in program order and leave the
+               guarded site the helper on every trip. */
             int32_t candidate_list
                 [FREYA_JIT_INLINE_MAX_CANDIDATES];
             size_t candidate_count = 0;
@@ -1740,6 +1869,16 @@ static int inline_callees(const FreyaCompiledProgram *program,
                             ? remaining
                             : FREYA_JIT_INLINE_MAX_CALLEE_BYTES;
                 }
+            } else if (guarded_sites_total >
+                       guarded_sites_seen) {
+                size_t reserve =
+                    (guarded_sites_total -
+                     guarded_sites_seen) *
+                    (FREYA_JIT_INLINE_MAX_CALLEE_BYTES +
+                     FREYA_JIT_CORE_MAP_SEQUENCE_BYTES);
+                site_budget = reserve >= site_budget
+                                  ? 0
+                                  : site_budget - reserve;
             }
             size_t previous_flagged = SIZE_MAX;
             size_t skip_jumps[FREYA_JIT_INLINE_MAX_CANDIDATES];
@@ -2210,6 +2349,32 @@ static int inline_callees(const FreyaCompiledProgram *program,
                                        callee_chunk, cip + 1));
                         bytes[1] = (uint8_t)(watermark & 0xff);
                         bytes[2] = (uint8_t)(watermark >> 8);
+                    } else if (cop ==
+                               FREYA_OPCODE_CALL_CORE_METHOD) {
+                        /* The writeback slot names a callee
+                           local, in a leaf body and in a
+                           nested body alike (a nested body's
+                           own splice already rebased it into
+                           the nested frame): shift it like
+                           the local operands above, past the
+                           heap field snapshots of a borrowed
+                           splice for every slot but self.
+                           A map or and_then site carries no
+                           writeback and copies unchanged. */
+                        uint16_t writeback_slot =
+                            freya_jit_read_u16(callee_chunk,
+                                               cip + 5);
+                        if (writeback_slot != 0xFFFFu) {
+                            writeback_slot = (uint16_t)(
+                                base + writeback_slot +
+                                (writeback_slot == 0
+                                     ? 0
+                                     : snapshot_count));
+                            bytes[5] =
+                                (uint8_t)(writeback_slot & 0xff);
+                            bytes[6] =
+                                (uint8_t)(writeback_slot >> 8);
+                        }
                     } else if (cop == FREYA_OPCODE_CALL_METHOD &&
                                plan.has_nested) {
                         /* A flagged method splice inside the
