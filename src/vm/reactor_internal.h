@@ -6,19 +6,15 @@
 
 #include "uv.h"
 
-/* The libuv reactor shared by vm_reactor.c (loop, timers,
-   threadpool work, select tracking, destroy),
-   vm_reactor_tcp.c (uv_poll readiness for async TCP),
-   vm_reactor_curl.c (uv_poll and one uv_timer for the
-   libcurl multi handle behind async HTTPS), and
-   vm_reactor_process.c (uv_spawn and uv_pipe for async
-   child processes).
-   These files are the only places that name uv types:
-   the reactor is an opaque pointer everywhere else and no
-   uv handle reaches the public API. The loop, the timer,
-   work, and tcp lists, and the pending-io counter are
-   touched only on the VM thread, with the destroy reaper
-   exception documented in vm_reactor.c. */
+/* The libuv reactor shared by vm_reactor.c (loop, timers, threadpool
+   work, select tracking, destroy), vm_reactor_tcp.c (uv_poll readiness
+   for async TCP), vm_reactor_curl.c (uv_poll and one uv_timer for the
+   libcurl multi handle), and vm_reactor_process.c (uv_spawn and
+   uv_pipe for async child processes). These files are the only places
+   that name uv types; the reactor is an opaque pointer everywhere
+   else. The loop, timer, work, and tcp lists and the pending-io
+   counter are touched only on the VM thread, with the destroy reaper
+   exception in vm_reactor.c. */
 
 typedef struct TimerGlue TimerGlue;
 typedef struct FreyaTcpPoll FreyaTcpPoll;

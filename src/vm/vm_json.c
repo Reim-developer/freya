@@ -8,80 +8,23 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* JSON in std: json.parse(text) returns Result OF JsonValue AND string and
-   json.stringify(value) returns string over the builtin JsonValue
-   enum (Null, Boolean, Number(float), String, Array, Object with a
-   Map OF string AND JsonValue payload, insertion-ordered).
-
-   Parsing is yyjson (a Bzlmod dependency, never copied
-   source); stringifying walks the value once into a plain
-   buffer (see the writer below). This file is the thin
-   wrapper that preserves Freya semantics around both:
-
-   - Nesting is capped at 128 in both directions, so hostile
-     input, hand-built deep values, and cyclic objects (a map
-     containing itself through JsonValue::Object) fail explicitly
-     instead of overflowing the C stack or looping forever.
-     yyjson itself accepts far deeper input, so conversion
-     tracks the container depth, stops past the cap, and only
-     then does the wrapper scan for the first bracket past
-     the cap and report its byte offset; a syntax error
-     before that offset still wins.
-   - Duplicate object keys take the last value at the first
-     position, because conversion inserts into the Freya map.
-   - Object keys are interned in a per-parse cache keyed by
-     the decoded key bytes: a repeated-shape document (an
-     array of API objects) allocates one string per distinct
-     key, and every later occurrence retains that shared
-     string instead of allocating and copying its own. The
-     cache holds one reference per distinct key and releases
-     them all when the parse ends, so nothing outlives the
-     parse except the keys the result itself holds. Escaped
-     and literal spellings of one key decode to the same
-     bytes and therefore intern to the same string. The cache
-     hashes a key with the map's own string hash and hands
-     that hash to the insert, so each key occurrence is
-     hashed once and its bucket chain probed once; the map
-     is presized to the object's entry count, so conversion
-     never rehashes or grows it either.
-   - Every JsonValue payload is a single word and rides
-     inline in the enumeration value instead of allocating
-     a payload slot per node: retaining one adjusts only
-     the payload refcount, and a mutating path walk
-     materializes a private slot before writing through
-     it, so mutation independence between values and parses
-     holds exactly as with allocated payloads. The string,
-     array, and map payload objects still allocate per
-     node: their lifetime is the value's own, and no
-     per-parse arena can outlive values that escape the
-     parse, alias through maps, or enter reference cycles
-     the collector must walk. An object map itself is two
-     heap objects, the shell and one backing holding its
-     entries and buckets together (see vm_collection.c),
-     presized exactly to the object's entry count.
-   - Numbers are float: integers above 2^53 lose precision, a
-     number that overflows float is a Failure, -0 keeps its sign,
-     and stringifying a non-finite number is a runtime error
-     rather than a fabricated null. Integral numbers stringify as
-     integers and other numbers with %.15g, exactly as before;
-     the formatted text is written to the output directly.
-   - Invalid UTF-8 is an explicit Failure naming the byte offset,
-     and it outranks every other failure. Freya strings are
-     valid UTF-8 by construction, so this is defense in depth
-     at the native boundary. yyjson parses first: it validates
-     UTF-8 in strings strictly (overlong forms, encoded
-     surrogates, and values past U+10FFFF are all rejected)
-     and rejects non-ASCII bytes outside strings, so a
-     successful parse is valid UTF-8 throughout and needs no
-     scan. The wrapper scans the input only after a yyjson
-     failure or a document nested past the cap, where the
-     scans recover the exact offsets and precedence the
-     pre-scan order produced.
-   - Parse failures are Failure values in the form
-     "invalid JSON at byte N: <message>", never runtime errors.
-     The message is yyjson's diagnostic, except where the wrapper
-     owns the rule (depth, UTF-8, float range, trailing content,
-     empty input) and names it in Freya's words. */
+/* JSON in std: json.parse returns Result OF JsonValue AND string;
+   json.stringify returns string. JsonValue is Null, Boolean,
+   Number(float), String, Array, or Object with an insertion-ordered
+   Map payload. Parsing is yyjson; stringifying walks the value once
+   into a buffer. Nesting is capped at 128 in both directions, so
+   hostile input, deep values, and cyclic objects fail explicitly; a
+   syntax error before the first over-cap bracket still wins. Duplicate
+   object keys take the last value at the first position. Object keys
+   are interned in a per-parse cache released when the parse ends; the
+   object map is presized to the entry count. Every payload is one word
+   inline in the enumeration value; a mutating path walk materializes a
+   private slot before writing. Numbers are float: integers above 2^53
+   lose precision, overflow is a Failure, -0 keeps its sign, non-finite
+   stringify is a runtime error, integral numbers print as integers and
+   others with %.15g. Invalid UTF-8 is a Failure naming the byte offset
+   and outranks every other failure. Parse failures are Failure values
+   ("invalid JSON at byte N: <message>"), never runtime errors. */
 
 #define FREYA_JSON_MAX_DEPTH 128
 

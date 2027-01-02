@@ -4,98 +4,27 @@
 #include <string.h>
 
 /* Map OF K AND V and Set OF T: open-addressing hash tables with
-   insertion-order iteration.
-
-   A collection value is a heap array, the shell, whose first
-   three slots are:
-     [0] backing: void while the entries and buckets live
-         inline in the shell itself, or one array holding both
-         regions once growth outruns the shell allocation
-     [1] shape: the entries capacity in the high word and the
-         bucket count in the low word, as one integer
-     [2] count: the live entry count in the low word and
-         the used entry count (live plus tombstones, below)
-         in the high word, as one integer
-
-   The regions, inline from slot 3 or in the backing from
-   slot 0, are:
-     entries: entries_capacity slots holding used entries in
-         insertion order (map: interleaved key/value pairs;
-         set: elements). A removed entry leaves a tombstone
-         in its key slot (the error kind with an all-ones
-         aux word, a shape no hashable key has) and a void
-         value slot, so survivors never shift and insertion
-         order is the order live entries appear in. A
-         compaction moves the live entries down over the
-         tombstones in place and rebuilds the buckets; it
-         runs when tombstones outnumber live entries past a
-         small floor, and at the dense-entries boundary
-         below, so used stays within twice live plus the
-         floor after any remove and iteration is O(live).
-     buckets: a power-of-two count of packed 64-bit slots
-         (low 32 hash bits in the high word, entry position + 1
-         in the low word), 0 for an empty bucket, or the
-         all-ones high word over a zero low word for a bucket
-         tombstone a probe steps over and an insert may
-         reuse, packed
-         four to a value slot after the entries region;
-         triangular probing (steps 1, 2, 3, ... from the home
-         bucket, visiting every slot of a power-of-two table)
-         resolves collisions without the primary clustering
-         linear probing builds at the 0.7 load point. The
-         cached hash bits let growth and probing skip
-         rehashing keys and most equality checks. Positions
-         fit 32 bits: a collection with 2^32 entries needs
-         over 128 GiB of entries and buckets, past any
-         allocation that succeeds.
-
-   The shell is the identity aliases share, so it can never
-   move: growth past the shell allocation replaces the inline
-   regions with a backing array named in slot 0, and every
-   alias observes the mutation through the same shell. A
-   collection is therefore one heap object from construction
-   until it outgrows its first allocation - a JSON object map
-   is one heap object, not two - and two only after such a
-   growth. The live length tracks the used entries so
-   reference counting and the cycle collector walk exactly
-   the used entry slots, tombstones included as the no-ops
-   they are: inline, the shell length is 3 plus the used
-   entry slots; backed, the shell length is 3 and the
-   backing length is the used entry slot count. The bucket
-   region always sits past the live length and holds only
-   packed integers, so the collector never needs to visit
-   it. Remove, compaction, and clear work in place and
-   allocate nothing. Because the shell and the backing are
-   ordinary heap values, reference counting and the cycle
-   collector cover cycles through map values and set
-   elements with no special cases.
-
-   The entries accessors outside this file are a dense
-   boundary: they compact first, so a caller reading count
-   entries from the returned pointer sees exactly the live
-   entries in insertion order, as before tombstones.
-   Compaction is idempotent until the next remove and moves
-   entries only within their own region, so a reader that
-   re-enters the same collection through a shared cycle
-   fetches the same base and the same dense order.
-
-   Complexity: get, contains, insert, and remove are average
-   O(1) (insert and remove amortized; the table grows at
-   load factor 0.7 over used entries, and a compaction's
-   O(used) work is charged to the tombstones it clears,
-   which outnumber the live entries it keeps).
-   keys, values, entries, and elements are O(n) snapshots.
-
-   Hashing is deterministic and word-at-a-time: string bytes load
-   as overlapping 64-bit words (the short-key case is two loads,
-   not a per-byte loop) and every hash ends in a splitmix64
-   finalizer. A string caches its hash in its header at the
-   first computation, so a reused key object - a variable, a
-   literal, an interned JSON key, a stored key a growth, clone,
-   remove, or equality walk rehashes - hashes its bytes once.
-   There is no per-process randomization, so hash flooding
-   resistance is not claimed; iteration order never depends on
-   hash values. */
+   insertion-order iteration. A collection is a heap array (the shell):
+   slot 0 is the backing array, or void while the regions live inline;
+   slot 1 packs entries capacity (high word) and bucket count (low
+   word); slot 2 packs used count (high) and live count (low). Entries
+   follow (inline from slot 3, else in the backing) in insertion order;
+   removal leaves a tombstone key and void value, and compaction moves
+   live entries down and rebuilds buckets when tombstones outnumber
+   live entries past a small floor. Buckets are a power-of-two count of
+   packed 64-bit slots (hash bits high, entry position + 1 low; 0
+   empty; all-ones high over zero low is a bucket tombstone), four to a
+   value slot past the entries, with triangular probing and cached hash
+   bits. The shell never moves: growth replaces the inline regions with
+   a backing array in slot 0, so aliases observe mutation through the
+   same shell. Live length tracks used entry slots so reference
+   counting and the cycle collector walk exactly those; buckets sit
+   past the live length and hold only integers. Remove, compaction, and
+   clear allocate nothing. External entries accessors compact first and
+   return dense live entries. Get, contains, insert, and remove are
+   average O(1) (growth at load factor 0.7); keys, values, entries, and
+   elements are O(n) snapshots. Hashing is deterministic; strings cache
+   their hash, and hash-flooding resistance is not claimed. */
 
 #define COLLECTION_BACKING 0
 #define COLLECTION_SHAPE 1

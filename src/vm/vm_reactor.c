@@ -11,97 +11,30 @@
 #include "uv.h"
 #include "vm/platform.h"
 
-/* The libuv reactor behind block_on_task.
- *
- * libuv provides the OS readiness machinery (epoll,
- * kqueue, IOCP), one-shot timers, the
- * cross-thread async wakeup, uv_poll readiness for async
- * TCP (vm_reactor_tcp.c), uv_poll readiness for the
- * libcurl multi handle behind async HTTPS
- * (vm_reactor_curl.c), uv_spawn and uv_pipe for async
- * child processes (vm_reactor_process.c), and the
- * threadpool that runs blocking file and DNS resolution
- * work through uv_queue_work; the VM scheduler in
- * vm_async.c owns tasks, futures, channels,
- * select, cooperative cancellation, deadlock detection, and
- * error capture. No uv handle ever reaches the public API:
- * this file, vm_reactor_tcp.c, vm_reactor_curl.c, and
- * vm_reactor_process.c are the only places that name uv
- * types, and the reactor is an opaque pointer in the VM.
- *
- * One loop per VM, created lazily at the first block_on_task,
- * never the default loop: thread VMs each run their own
- * heap and their own loop, so no loop is shared across
- * threads. block_on_task drives the loop, never the reverse: it
- * runs UV_RUN_NOWAIT while scheduler work is runnable and
- * UV_RUN_ONCE to park when nothing is, and never
- * UV_RUN_DEFAULT, which would swallow pending spawned tasks
- * that outermost block_on_task exit must drop. Callbacks never
- * run Freya code: the async callback is a pure wakeup and
- * the timer callback only enqueues its future for the
- * scheduler to poll, so error capture and deferred cleanup
- * keep running exactly where they ran before.
- *
- * Cross-thread lifetime: channel interest registrations
- * hold a counted reference to the reactor, so a sender on
- * another thread can always wake it safely. Waking a
- * reactor that is closing is a no-op serialized by the
- * reactor mutex against the close, so uv_async_send never
- * touches a closing handle. The loop, the timer list, the
- * work list, and the pending-io counter are touched only
- * on the VM thread, with one exception at destroy below.
- *
- * GC roots: each armed timer glue, each queued work glue,
- * each armed tcp wait, each in-flight https transfer, and
- * each pending async process operation retains the future
- * it will enqueue, so pending work keeps its future (and
- * the suspended task waiting on it) alive even when user
- * code
- * drops every reference. The timer reference is released
- * exactly once in the timer handle's close callback on the
- * loop thread, the work reference exactly once in the
- * after-work callback on the loop thread, and the tcp wait
- * reference exactly once when the wait finishes, is
- * cancelled, or is detached at VM destroy, always on the
- * loop thread; finishing a glue (fire, cancel, or VM
- * destroy) is idempotent, so no path releases twice. The
- * https wait reference is released exactly once when its
- * result is taken, it is cancelled, or it is detached at
- * VM destroy, always on the loop thread, and so is the
- * process operation reference.
- *
- * The threadpool is process-global: every VM loop queues
- * onto the same libuv pool, sized by libuv's
- * UV_THREADPOOL_SIZE environment variable (default 4),
- * which libuv reads once when the pool first initializes.
- * Freya validates the variable before the first queue so
- * an invalid value is an explicit operation failure, never
- * libuv's silent atoi outcome (0 or non-numeric text
- * becomes 1, a negative value wraps to the 1024 maximum,
- * an over-maximum value clamps to 1024). A value changed
- * after the pool initializes has no effect, and a pool an
- * embedder initialized before Freya's first queue keeps
- * its size; both are the documented process-global scope.
- *
- * VM destroy with work still queued or running cancels
- * what has not started (its after callback is delivered
- * by the destroy drain), detaches the glue futures on the
- * VM thread while the heap is whole, and never waits for
- * running work: a detached reaper thread adopts the loop,
- * runs it until the running work's after callbacks land,
- * and closes it. Those after callbacks touch no future
- * and no VM state, only the work argument's release, so
- * destroying a VM cannot free memory under a pool thread
- * and cannot hang program exit on a slow transfer. An
- * in-flight https transfer needs no reaper: destroy
- * removes its handle from the multi handle on the VM
- * thread, libcurl closes its sockets, and the state
- * detaches while the heap is whole. A running async child
- * is killed and detached the same way, but its process
- * handle stays open until the exit callback reaps it, in
- * the destroy drain or on the reaper, so destroy never
- * hangs on it and never strands a zombie.
- */
+/* The libuv reactor behind block_on_task. libuv provides OS readiness,
+   timers, cross-thread wakeup, uv_poll readiness for async TCP
+   (vm_reactor_tcp.c) and the libcurl multi handle (vm_reactor_curl.c),
+   uv_spawn and uv_pipe for async child processes
+   (vm_reactor_process.c), and the threadpool for blocking file and DNS
+   work. The scheduler in vm_async.c owns tasks, futures, channels,
+   select, cancellation, deadlock detection, and error capture. Only
+   the reactor files name uv types. One loop per VM, created lazily at
+   the first block_on_task, never the default loop or shared across
+   threads. block_on_task drives it with UV_RUN_NOWAIT while work is
+   runnable and UV_RUN_ONCE to park, never UV_RUN_DEFAULT. Callbacks
+   never run Freya code; they wake or enqueue futures. Channel
+   registrations hold a counted reactor reference; waking a closing
+   reactor is a no-op serialized by the reactor mutex. Loop state is
+   touched only on the VM thread, except at destroy. Armed timers,
+   queued work, tcp waits, https transfers, and process operations
+   retain the future they will enqueue and release it exactly once on
+   the loop thread; finishing glue is idempotent. The threadpool is
+   process-global; Freya validates UV_THREADPOOL_SIZE before the first
+   queue. VM destroy cancels unstarted work, detaches glue while the
+   heap is whole, and never waits for running work: a reaper thread
+   adopts the loop until after callbacks land, https handles are
+   removed on the VM thread, and a running child is killed with its
+   handle left for the exit callback. */
 
 typedef struct TimerGlue TimerGlue;
 struct TimerGlue {

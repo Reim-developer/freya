@@ -10,53 +10,23 @@
 #include "net/http_internal.h"
 #include "vm/platform.h"
 
-/* curl multi_socket readiness for async HTTPS
- * (vm_https_async.c owns the operation state and the
- * Result semantics; http_curl.c owns libcurl and the
- * transfer policy; this file owns only readiness).
- *
- * One libcurl multi handle per reactor, shared by every
- * async transfer on the VM, so concurrent transfers are
- * bounded by sockets, never by the threadpool: async
- * HTTPS does not queue on uv_queue_work and a saturated
- * pool cannot delay it. libcurl names the sockets it
- * wants watched through its socket callback, mapped here
- * to one uv_poll handle per socket lifetime, and its next
- * timeout through its timer callback, mapped to the
- * reactor's one uv_timer armed at the earliest of that
- * timeout and every transfer's Freya policy deadline
- * (read inactivity, total). Resolution stays libcurl's,
- * inside the transfer. Callbacks only drive libcurl and
- * enqueue finished futures: no callback runs Freya code
- * and none completes an operation, so cancellation racing
- * readiness resolves by scheduler poll order on the loop
- * thread, never inside libuv or libcurl.
- *
- * A wait retains its future, a GC root like the timer,
- * work, and tcp glue, and counts as pending io for
- * deadlock detection until it finishes, is cancelled, or
- * is detached at VM destroy, releasing the future exactly
- * once on the loop thread. Cancellation and destroy
- * remove the easy handle from the multi handle for real:
- * libcurl closes its sockets and no callback for the
- * transfer fires again. A poll entry closes on remove
- * interest and never outlives its socket: a later socket
- * may reuse the same value, but on Windows uv_poll_init
- * captures that socket's base handle and a stopped entry
- * may still hold submitted poll requests whose event mask
- * suppresses a fresh submission, so reusing the entry
- * watches the dead socket and the new transfer waits for
- * libcurl's connect timeout instead of readiness (the
- * regression 156 Windows flake: a slow drip inside its
- * read deadline failed as "connect timeout exceeded").
- * Closing is safe for a fresh entry on the same value:
- * uv_close stops the old watcher synchronously, clearing
- * the one-watcher-per-descriptor slot on POSIX, and the
- * fresh entry resolves the new socket's base handle on
- * Windows. Live entries and the timer close at reactor
- * destroy, before the destroy walk, so the walk never
- * mistakes them for timer or tcp glue.
- */
+/* curl multi_socket readiness for async HTTPS: vm_https_async.c owns
+   operation state and Result semantics, http_curl.c owns libcurl and
+   transfer policy, this file owns only readiness. One multi handle per
+   reactor, shared by every async transfer; transfers are bounded by
+   sockets, never the threadpool. libcurl socket interest maps to one
+   uv_poll handle per socket lifetime; its timeout maps to the reactor
+   uv_timer armed at the earliest of that timeout and every transfer
+   policy deadline. Callbacks only drive libcurl and enqueue finished
+   futures; no callback runs Freya code or completes an operation, so
+   cancellation racing readiness resolves by scheduler poll order. A
+   wait retains its future (a GC root), counts as pending io, and
+   releases the future exactly once on the loop thread. Cancellation
+   and destroy remove the easy handle for real. A poll entry closes on
+   remove interest and never outlives its socket: on Windows a stopped
+   entry can suppress readiness for a reused socket value, so entries
+   are never cached. Live entries and the timer close at reactor
+   destroy, before the destroy walk. */
 
 struct FreyaCurlPoll {
     uv_poll_t poll;

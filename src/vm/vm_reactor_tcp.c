@@ -8,58 +8,25 @@
 #include "core/alloc.h"
 #include "freya/gc.h"
 
-/* uv_poll readiness for async TCP (vm_tcp_async.c owns the
- * operation state machines and the Result semantics; this
- * file owns only readiness).
- *
- * One uv_poll handle per socket per reactor, multiplexing
- * every wait on that socket: libuv forbids multiple active
- * poll handles for one socket, and the full-duplex shape
- * waits to read and to write on one stream at once, so the
- * interest mask is the union of the waits and each callback
- * marks the waits whose interest fired. Readiness is
- * level-triggered and may be spurious, so the operation
- * always attempts its nonblocking call and re-waits on
- * would-block; the callback only marks waits ready and
- * enqueues their futures. No callback runs Freya code and
- * none completes an operation, so cancellation racing
- * readiness resolves by scheduler poll order on the loop
- * thread, never inside libuv.
- *
- * A wait retains its future, a GC root like the timer and
- * work glue, and counts as pending io for deadlock
- * detection until it finishes. Finishing (completion,
- * cancellation, or VM destroy detach) unlinks the wait,
- * settles the accounting, releases the future exactly once
- * on the loop thread, and closes the poll handle when its
- * last wait leaves, before the caller releases its socket
- * borrow: the descriptor is therefore never closed while
- * an active poll handle watches it, which libuv forbids.
- * The entry never outlives its waits: a later socket may
- * reuse the same value, but on Windows uv_poll_init
- * captures that socket's base handle and a stopped entry
- * may still hold submitted poll requests whose event mask
- * suppresses a fresh submission, so a cached entry would
- * watch the dead socket and the new wait would hang until
- * its deadline (the same lifetime rule as the curl
- * reactor, vm_reactor_curl.c). Closing is safe for a
- * fresh entry on the same value or the same live socket:
- * uv_close stops the old watcher synchronously, clearing
- * the one-watcher-per-descriptor slot on POSIX, and the
- * fresh entry resolves the socket's base handle on
- * Windows.
- *
- * Closing a stream or listener from any thread wakes the
- * reactors waiting on its handle through a process-wide
- * registry of poll entries: the net layer has already shut
- * the socket down and deferred the actual close to the
- * last borrow release, and the wake makes the pending
- * operation observe the closed handle promptly instead of
- * at its deadline. The registry lock serializes against
- * entry unlink at finish and destroy, and each entry holds
- * a reactor reference, so a wake never touches a dead
- * reactor or a freed entry.
- */
+/* uv_poll readiness for async TCP (vm_tcp_async.c owns operation state
+   machines and Result semantics; this file owns only readiness). One
+   uv_poll handle per socket per reactor multiplexes every wait on that
+   socket; the interest mask is the union of the waits. Readiness is
+   level-triggered and may be spurious: the operation attempts its
+   nonblocking call and re-waits on would-block. Callbacks mark waits
+   ready and enqueue futures; none runs Freya code or completes an
+   operation, so cancellation racing readiness resolves by scheduler
+   poll order. A wait retains its future (a GC root) and counts as
+   pending io. Finishing (completion, cancellation, destroy detach)
+   unlinks the wait, settles accounting, releases the future exactly
+   once on the loop thread, and closes the poll handle when its last
+   wait leaves, before the caller releases its socket borrow. Entries
+   are never cached past their waits: on Windows a stopped entry can
+   suppress readiness for a reused socket value. Closing a stream or
+   listener from any thread wakes waiting reactors through a process-
+   wide registry of poll entries; each entry holds a reactor reference
+   and the registry lock serializes against unlink, so a wake never
+   touches a dead reactor or freed entry. */
 
 struct FreyaTcpWait {
     FreyaReactor *reactor;

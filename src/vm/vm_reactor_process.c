@@ -11,80 +11,27 @@
 #include "uv.h"
 #include "vm/platform.h"
 
-/* Async child processes: uv_spawn and uv_pipe on the VM
- * reactor (vm_process_async.c owns the primitive futures
- * and the Result semantics; this file owns the child).
- *
- * libuv provides spawn, pipe, and exit semantics; this
- * file maps the std/process contract onto them.
- * The synchronous engine in src/process/ is unchanged and
- * keeps its process-wide table; an async child instead
- * lives on the reactor that spawned it, because its
- * handles may only be touched on that loop thread. Its
- * handle is a negative integer, distinct from every
- * synchronous handle, encoding a table slot and generation
- * so a stale copy naming a waited-on child is a Failure,
- * never an alias for the next child in the slot. An
- * operation from another VM fails with the loop-affinity
- * message instead of touching the handles off-thread; id
- * is the one read that works from anywhere, under the
- * table lock.
- *
- * Program resolution and environment assembly are the
- * shared synchronous ones (freya_cmd_resolve_program,
- * freya_cmd_env_build), so an overridden PATH, env_clear,
- * and the spawn-failure text match the synchronous forms.
- * Captured stdout and stderr drain into the same bounded
- * 64 MiB captures from the moment of spawn, whether or
- * not an operation is pending, so a child filling a pipe
- * cannot deadlock against a caller doing other work while
- * the loop is driven; past the bound the child is killed
- * and the wait or read reports the capture-limit Failure.
- * stdin_data feeds through one queued uv_write and then
- * closes; an interactive child keeps stdin open for
- * write_stdin_async, which writes in 64 KiB chunks and
- * reports the bytes libuv confirmed, short of the request
- * only when its deadline passes. A chunk still in flight
- * at the deadline is not recalled: libuv owns the queued
- * bytes and delivers them as the child reads, so the
- * caller must not rewrite the unconfirmed remainder (the
- * synchronous Windows write has the same confirmed-chunk
- * shape). The next write queues behind it or fails while
- * it is still in flight, exactly as a second synchronous
- * pipe operation fails.
- *
- * Callbacks never run Freya code and never complete an
- * operation: they record state (exit, end of file, bytes,
- * write progress) and enqueue the pending operation's
- * future for the scheduler to poll, so completion,
- * cancellation, and error capture keep running where they
- * run for every other primitive. Each operation retains
- * its future and counts as pending io until the poll
- * takes its outcome, it is cancelled, or VM destroy
- * detaches it, releasing the future exactly once on the
- * loop thread in every ending. Cancellation of a wait,
- * read, or write leaves the child running and usable;
- * cancellation of the output form kills and discards the
- * child, because nobody else can collect it. A wait
- * deadline kills the child and reports timed_out, as the
- * synchronous wait does, and discards the capture pipes so
- * a grandchild holding them open cannot stretch the wait
- * past the deadline the caller named; kill reports the
- * synchronous
- * status on every platform (POSIX signal 9, Windows exit
- * code 125 with no signal, mapped from libuv's Windows
- * termination report).
- *
- * VM destroy with a child still running kills it, detaches
- * its operations while the heap is whole, and closes its
- * pipes and operation timers, but leaves the process
- * handle open: only the exit callback reaps the child, so
- * closing the handle early would strand a zombie. The
- * destroy drain, or its reaper thread when the exit has
- * not landed yet, runs the loop until the exit callback
- * closes the handle and the glue frees, so destroy never
- * hangs on a running child and never leaves one behind.
- */
+/* Async child processes: uv_spawn and uv_pipe on the VM reactor
+   (vm_process_async.c owns the futures and Result semantics; this file
+   owns the child). A child lives on the reactor that spawned it; its
+   handle is a negative integer encoding a table slot and generation,
+   so a stale copy is a Failure, never an alias. Operations from
+   another VM fail with the loop-affinity message; id works from
+   anywhere under the table lock. Captured stdout and stderr drain into
+   bounded 64 MiB captures from spawn; past the bound the child is
+   killed and the operation reports the capture-limit Failure.
+   stdin_data feeds through one queued uv_write and closes;
+   write_stdin_async reports confirmed bytes, and a chunk in flight at
+   its deadline is not recalled and must not be rewritten. Callbacks
+   record state and enqueue the pending future; they never run Freya
+   code or complete an operation. Each operation retains its future,
+   counts as pending io, and releases it exactly once on the loop
+   thread. Cancelling a wait, read, or write leaves the child usable;
+   cancelling the output form kills and discards it. A wait deadline
+   kills the child and reports timed_out; kill reports POSIX signal 9
+   or Windows exit code 125. VM destroy kills a running child, detaches
+   operations while the heap is whole, and leaves the process handle
+   for the exit callback to reap. */
 
 #define FREYA_PROC_TABLE_SIZE 64
 #define FREYA_PROC_WRITE_CHUNK 65536

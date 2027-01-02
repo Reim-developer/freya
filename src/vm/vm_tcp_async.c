@@ -9,59 +9,25 @@
 #include "freya/gc.h"
 #include "vm/platform.h"
 
-/* Async TCP: connect, read, write, and accept on the libuv
- * reactor, with the synchronous std/tcp Result contract
- * unchanged. The operation is a primitive future; its first
- * poll starts the operation, later polls attempt one
- * nonblocking call and wait on uv_poll readiness
- * (vm_reactor_tcp.c) plus a uv_timer deadline where the
- * synchronous form has one: 30 seconds shared by resolution
- * and connection establishment for connect, 30 seconds of
- * inactivity for read and write, and no deadline for accept,
- * exactly as the blocking forms behave. One attempt is one
- * recv, one send, or one accept, so partial reads and
- * writes surface the same counts the synchronous forms
- * return, and end of stream is an empty Success.
- *
- * Streams and listeners are the same integer handles the
- * synchronous forms use. An operation borrows the socket
- * behind the handle (net.c switches it nonblocking for the
- * first borrow and back at the last release), so a stream
- * moves between connect_async, read, write_async, and
- * close with no migration and no loop affinity: sequential
- * operations may run on different VM loops, and a read and
- * a write on one stream wait at once through the multiplexed
- * poll handle. Concurrent operations on one handle in the
- * same direction race for the bytes, as concurrent
- * synchronous calls do; closing a handle with an operation
- * pending fails that operation with the closed-handle
- * Failure, promptly, and closing twice is a no-op.
- *
- * Hostname resolution for connect_async is c-ares, the same
- * resolver and the same NSS and mDNS boundary as the
- * synchronous connect. A numeric literal resolves locally
- * on the loop thread and never touches the network or the
- * threadpool. A name queues resolution on the libuv
- * threadpool, where c-ares drives its own sockets bounded
- * by the shared deadline and expiry cancels the query; the
- * loop then tries every resolved address in order, one
- * nonblocking connect at a time polled for writability.
- * Cancellation during resolution completes the future
- * cancelled at once; queued resolution never runs, running
- * resolution finishes into the discard, and no socket is
- * created for a cancelled connect. Cancellation in any
- * phase is delivered by the scheduler poll, never inside a
- * libuv callback, and a readiness callback racing
- * cancellation only enqueues the future, so exactly one of
- * completion and cancellation wins.
- *
- * The state is reference counted between the future slot
- * and queued resolution work, tracked by the reactor from
- * the first poll so VM destroy detaches it in every phase,
- * and torn down exactly once: timer cancelled, wait
- * finished before the socket borrow releases, connect
- * socket closed if it never reached the table.
- */
+/* Async TCP: connect, read, write, and accept on the libuv reactor,
+   with the synchronous std/tcp Result contract unchanged. The
+   operation is a primitive future: the first poll starts it, later
+   polls attempt one nonblocking call and wait on uv_poll readiness
+   (vm_reactor_tcp.c) plus a deadline where the synchronous form has
+   one (30 seconds for resolution and connect, 30 seconds of inactivity
+   for read and write, none for accept). One attempt is one recv, send,
+   or accept, so partial counts match the synchronous forms and end of
+   stream is an empty Success. Handles are the synchronous integer
+   handles; an operation borrows the socket (net.c switches it
+   nonblocking for the first borrow and back at the last release), so
+   there is no loop affinity. Closing a handle with an operation
+   pending fails it promptly; closing twice is a no-op. Resolution is
+   c-ares: numeric literals resolve locally, names queue on the
+   threadpool under the shared deadline, then addresses are tried in
+   order. Cancellation is delivered by the scheduler poll, never inside
+   a callback; cancelling during resolution creates no socket. State is
+   reference counted, tracked by the reactor from the first poll, and
+   torn down exactly once. */
 
 #define FREYA_TCP_TIMEOUT_MS 30000
 
