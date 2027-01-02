@@ -988,9 +988,11 @@ static void test_jit_gc_cycle_churn(void) {
 }
 
 static void test_jit_gc_reachable_cycle_in_native_frame(void) {
-    /* probe calls identity, so it is not a leaf and compiles
-       as its own function instead of splicing into main under
-       the raised inline budget. */
+    /* probe calls identity and the len builtin, so it is
+       not a leaf and compiles as its own function instead
+       of splicing into main under the raised inline
+       budget; the share conversions in its body splice
+       with a callee now and no longer bar it alone. */
     expect_jit_gc_no_leak(
         "PRIVATE STRUCTURE Node:\n"
         "\tPUBLIC MUTABLE VALUE FIELD items: SHARED ARRAY OF Node\n"
@@ -1004,7 +1006,7 @@ static void test_jit_gc_reachable_cycle_in_native_frame(void) {
         "\tFOR IMMUTABLE VALUE i: integer IN 0..n:\n"
         "\t\tMUTABLE VALUE VARIABLE drop: SHARED ARRAY OF Node = ARRAY NEW Node(items: ARRAY END AS SHARED ARRAY OF Node, value: i) END AS SHARED ARRAY OF Node\n"
         "\t\tBIND drop TO drop AT 0.items\n"
-        "\t\tBIND total + identity(keep AT 0.items AT 0.value) TO total\n"
+        "\t\tBIND total + identity(keep AT 0.items AT 0.value + len(keep) - 1) TO total\n"
         "\tEND\n"
         "\tRETURN total\n"
         "END FUNCTION probe\n"

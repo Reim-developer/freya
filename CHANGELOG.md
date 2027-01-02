@@ -304,6 +304,18 @@ the current forms.
   are unchanged. A generator or asynchronous body
   carrying `DEFER` keeps its suspended-frame cleanup
   order on the virtual machine.
+- A callee or callback that mutates or probes a local
+  collection through a core method - `push`, `pop`,
+  `insert`, `remove`, `contains`, map and set operations,
+  and the other methods that enter no function - splices
+  into its caller in JIT-compiled code instead of paying
+  a native frame per call, as the same body written in
+  the caller already ran inline. The writeback slot
+  rebases into the inline locals, so copy-on-write and
+  shared aliasing, error spans, defer order, the sort
+  comparator guard, and the recursion limit are
+  unchanged. Iterator methods, array `sort`, and the
+  task and channel methods keep their own frame.
 
 ## 0.1.1
 
