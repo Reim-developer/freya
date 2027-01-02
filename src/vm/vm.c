@@ -362,7 +362,19 @@ static void unwind_failed_call(FreyaVm *vm, size_t stop_frames,
    function) returns a future: drive it to completion here, as
    a nested block_on_task, so the awaited task is observed at
    scope exit and the outermost boundary settle does not run
-   reentrantly under a cleanup. */
+   reentrantly under a cleanup.
+
+   The synthesized cleanup invocation does not count toward
+   the call depth: the depth is lent back for the call and
+   restored after it, so a cleanup registered in the frame
+   that hit the recursion limit still runs - the JIT splice
+   runs the same body inline in that frame with no call at
+   all - while every call the cleanup body itself makes
+   counts against the depth the registering frame held, in
+   the VM and the JIT alike. The cleanup frame itself is
+   bounded by FREYA_MAX_FRAMES. An asynchronous cleanup's
+   future is driven after the restore, so its poll accounts
+   the depth exactly as it did before the lending. */
 static void run_cleanup_closure(FreyaVm *vm, FreyaValue closure,
                                 FreyaSpan span) {
     size_t stop = vm->frame_count;
@@ -370,6 +382,10 @@ static void run_cleanup_closure(FreyaVm *vm, FreyaValue closure,
     size_t stack_floor = vm->stack_count;
     FreyaValue result = freya_value_void();
     int have_result = 0;
+    int lent_depth = vm->call_depth > 0;
+    if (lent_depth) {
+        vm->call_depth--;
+    }
     freya_vm_push(vm, closure);
     freya_vm_call_value(vm, 0, span);
     if (vm->frame_count > stop) {
@@ -378,7 +394,13 @@ static void run_cleanup_closure(FreyaVm *vm, FreyaValue closure,
     if (vm->failed || vm->exited) {
         unwind_failed_call(vm, stop, defer_floor, stack_floor,
                            span);
+        if (lent_depth) {
+            vm->call_depth++;
+        }
         return;
+    }
+    if (lent_depth) {
+        vm->call_depth++;
     }
     if (vm->frame_count == stop && stop == 0 &&
         vm->stack_count == stack_floor) {
@@ -402,10 +424,38 @@ static void run_cleanup_closure(FreyaVm *vm, FreyaValue closure,
     }
 }
 
+/* The call depth a cleanup batch observes for one record.
+   A batch unwinding several frames at once (the VM error
+   unwind runs every frame's cleanups with the frames still
+   live) must charge each cleanup the depth its registering
+   frame held, not the ceiling depth the innermost frame
+   reached: the JIT unwinds frame by frame through its call
+   chain, so a cleanup below the top frame may call again
+   there, and the VM batch matches it record by record.
+   Records of the innermost frame, and segment records of a
+   general frame, observe the current depth unchanged. The
+   caller restores the batch depth after the loop; a nested
+   batch inside a cleanup captures the effective depth as
+   its own base. */
+static void cleanup_batch_depth(FreyaVm *vm, size_t saved_depth,
+                                size_t saved_frames,
+                                size_t owner) {
+    size_t above;
+    if (owner >= saved_frames) {
+        vm->call_depth = saved_depth;
+        return;
+    }
+    above = saved_frames - owner;
+    vm->call_depth =
+        above < saved_depth ? saved_depth - above : 0;
+}
+
 void freya_vm_defer_run(FreyaVm *vm, size_t count, FreyaSpan span) {
     CleanupOutcome outcome;
     FreyaValue preserved = freya_value_void();
     int have_preserved = 0;
+    size_t saved_depth = vm->call_depth;
+    size_t saved_frames = vm->frame_count;
     cleanup_outcome_begin(vm, &outcome);
     if (count > vm->defer_count) {
         count = vm->defer_count;
@@ -426,6 +476,8 @@ void freya_vm_defer_run(FreyaVm *vm, size_t count, FreyaSpan span) {
     while (count > 0) {
         FreyaVmDefer record = vm->defers[--vm->defer_count];
         count--;
+        cleanup_batch_depth(vm, saved_depth, saved_frames,
+                            record.owner);
         if (record.watermark != (size_t)-1) {
             /* Operand temporaries above the frame locals pop;
                local slots at or above the watermark void and
@@ -469,6 +521,7 @@ void freya_vm_defer_run(FreyaVm *vm, size_t count, FreyaSpan span) {
                             span);
         cleanup_outcome_after(vm, &outcome);
     }
+    vm->call_depth = saved_depth;
     if (have_preserved) {
         freya_vm_push(vm, preserved);
     }
@@ -504,6 +557,8 @@ static void defer_release_range(FreyaVm *vm, size_t begin,
 void freya_vm_defer_run_segment(FreyaVm *vm, size_t count,
                                 FreyaSpan span) {
     CleanupOutcome outcome;
+    size_t saved_depth = vm->call_depth;
+    size_t saved_frames = vm->frame_count;
     cleanup_outcome_begin(vm, &outcome);
     if (count > vm->defer_count) {
         count = vm->defer_count;
@@ -511,6 +566,8 @@ void freya_vm_defer_run_segment(FreyaVm *vm, size_t count,
     while (count > 0) {
         FreyaVmDefer record = vm->defers[--vm->defer_count];
         count--;
+        cleanup_batch_depth(vm, saved_depth, saved_frames,
+                            record.owner);
         if (record.watermark != (size_t)-1) {
             defer_release_range(vm, record.watermark,
                                 record.locals_end, &outcome);
@@ -520,12 +577,15 @@ void freya_vm_defer_run_segment(FreyaVm *vm, size_t count,
                             span);
         cleanup_outcome_after(vm, &outcome);
     }
+    vm->call_depth = saved_depth;
 }
 
 void freya_vm_defer_unwind_frame(FreyaVm *vm, size_t floor,
                                  size_t owned_top,
                                  FreyaSpan span) {
     CleanupOutcome outcome;
+    size_t saved_depth = vm->call_depth;
+    size_t saved_frames = vm->frame_count;
     cleanup_outcome_begin(vm, &outcome);
     if (owned_top > vm->stack_capacity) {
         owned_top = vm->stack_capacity;
@@ -533,6 +593,8 @@ void freya_vm_defer_unwind_frame(FreyaVm *vm, size_t floor,
     vm->stack_count = owned_top;
     while (vm->defer_count > floor) {
         FreyaVmDefer record = vm->defers[--vm->defer_count];
+        cleanup_batch_depth(vm, saved_depth, saved_frames,
+                            record.owner);
         /* Operand temporaries of this segment and of every
            frame nested inside it sit at or above its
            operand base; they release before the cleanup,
@@ -571,6 +633,7 @@ void freya_vm_defer_unwind_frame(FreyaVm *vm, size_t floor,
        the outermost segment, whose cleanup is an outer
        frame's record and runs after this frame is gone,
        exactly as the VM stack release interleaves them. */
+    vm->call_depth = saved_depth;
     defer_release_range(vm, 0, owned_top, &outcome);
     vm->stack_count = 0;
 }
@@ -815,7 +878,8 @@ int freya_vm_enter_function(FreyaVm *vm, size_t index, size_t argc,
     const FreyaCompiledFunction *callee = &vm->program->functions[index];
     FreyaVmFrame *next;
     size_t i;
-    if (vm->call_depth >= FREYA_MAX_CALL_DEPTH) {
+    if (vm->call_depth >= FREYA_MAX_CALL_DEPTH ||
+        vm->frame_count >= FREYA_MAX_FRAMES) {
         freya_vm_runtime_error(vm, span, FREYA_DIAG_RUNTIME_RECURSION,
                                "recursion limit exceeded (256 nested calls)");
         return 0;

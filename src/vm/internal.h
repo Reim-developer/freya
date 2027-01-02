@@ -9,6 +9,18 @@
 
 #define FREYA_MAX_CALL_DEPTH 256
 
+/* Live VM frames may exceed the call depth by the cleanup
+   frames nested inside it: a synthesized cleanup invocation
+   does not count toward the call depth (see
+   run_cleanup_closure), so a cleanup running at the depth
+   ceiling still occupies a frame, and a cleanup that drops
+   a suspended generator or task nests the dropped frame's
+   cleanups inside its own. The headroom bounds that nesting
+   - and the C stack it recurses on - exactly as the call
+   depth bounds ordinary recursion; entering a frame past
+   it is the recursion-limit error. */
+#define FREYA_MAX_FRAMES (FREYA_MAX_CALL_DEPTH + 32)
+
 /* One deferred cleanup. watermark is the stack index of
    the first local declared after registration in the buffer
    that owns the registering frame segment, or SIZE_MAX when
@@ -227,7 +239,7 @@ typedef struct {
     FreyaValue *stack;
     size_t stack_count;
     size_t stack_capacity;
-    FreyaVmFrame frames[FREYA_MAX_CALL_DEPTH];
+    FreyaVmFrame frames[FREYA_MAX_FRAMES];
     size_t frame_count;
     size_t call_depth;
     FreyaVmOptions options;
