@@ -298,6 +298,23 @@ void freya_jit_build_struct_fused(FreyaValue *sp,
                                   const FreyaCompiledProgram *program,
                                   const uint8_t *operands,
                                   uint16_t count);
+/* BUILD_TUPLE_FUSED specialized helper: operands points
+   at the instruction operands (count, fused count,
+   fused descriptors) in the chunk, and program
+   resolves the enum declarations. */
+void freya_jit_build_tuple_fused(FreyaValue *sp,
+                                 const FreyaCompiledProgram *program,
+                                 const uint8_t *operands,
+                                 uint16_t count);
+/* BUILD_ENUM_FUSED specialized helper: operands points
+   at the instruction operands (enumeration, variant,
+   payload structure or 0xFFFF, count, field indexes of
+   a structure payload, fused descriptors) in the
+   chunk, and program resolves the declarations. */
+void freya_jit_build_enum_fused(FreyaValue *sp,
+                                const FreyaCompiledProgram *program,
+                                const uint8_t *operands,
+                                uint16_t count);
 void freya_jit_make_cell(FreyaValue *sp);
 void freya_jit_concat(FreyaValue *sp);
 /* Concat whose result the next instruction stores straight

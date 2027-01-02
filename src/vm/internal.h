@@ -856,6 +856,15 @@ void freya_vm_op_build_struct_fused(FreyaVm *vm,
                                     uint16_t index, uint16_t count);
 void freya_vm_op_build_enum(FreyaVm *vm, uint16_t index,
                             uint16_t variant);
+void freya_vm_op_build_tuple_fused(FreyaVm *vm,
+                                   const FreyaChunk *chunk,
+                                   size_t operands_offset,
+                                   uint16_t count);
+void freya_vm_op_build_enum_fused(FreyaVm *vm,
+                                  const FreyaChunk *chunk,
+                                  size_t operands_offset,
+                                  uint16_t index,
+                                  uint16_t variant);
 void freya_vm_op_enum_tag(FreyaVm *vm);
 void freya_vm_op_enum_payload(FreyaVm *vm);
 void freya_vm_op_index_load(FreyaVm *vm, FreyaSpan span);

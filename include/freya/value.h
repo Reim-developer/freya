@@ -79,7 +79,14 @@
  *   the tuple names in value_aux, so the tuple
  *   release pools the whole slab, tail included; a
  *   structure or tuple payload field retains into
- *   its own slab, one allocation either way.
+ *   its own slab, one allocation either way. A tuple
+ *   built directly with wider-payload enumeration
+ *   elements fuses every such element, at most
+ *   sixteen, into the same slab tail at construction,
+ *   a structure or tuple payload included: the
+ *   payload construction still allocates its fields,
+ *   and only the enumeration slot joins the tuple
+ *   slab instead of allocating on its own.
  * - A retained enum whose payload is a tuple or a
  *   structure fuses its payload slot into the payload
  *   field slab instead: one allocation carries the
@@ -106,7 +113,16 @@
  *   separately. A payload moved out of the enum carries
  *   the slab with it, and materializing the enum copies
  *   the payload value into a private slot and voids the
- *   slab slot, leaving the slab to the payload.
+ *   slab slot, leaving the slab to the payload. An enum
+ *   built directly over a tuple or structure
+ *   construction takes the same slab at construction,
+ *   and a wider-payload enumeration element or field
+ *   of that payload construction fuses into the slab
+ *   tail past the payload fields, at most sixteen:
+ *   a structure slab then records one plus the fused
+ *   count in its padding word, the enumeration slot
+ *   leading the tail, so the structure release pools
+ *   fields, slot, and fused tails together.
  * - A tuple built by freya_value_tuple_array shares one
  *   slab allocation with its sibling tuples: the slab
  *   header slot carries a reference count of the tuples
@@ -218,8 +234,10 @@ typedef struct FreyaValue {
        fused into a structure field array tail or a
        payload slab. For a structure it is the count of
        fused payload slots in that tail, zero for an
-       ordinary field array - one for a structure whose
-       fused tail slot is its own enum payload slot. For
+       ordinary field array; a structure that is itself
+       an enumeration payload counts its own payload
+       slot at the head of the tail, plus any fused
+       field slots past it. For
        a tuple it is the slot distance from the fields
        back to a shared slab header, zero for an ordinary
        tuple. Native code that synthesizes a scalar
@@ -468,6 +486,54 @@ FreyaValue freya_value_struct(const FreyaIrStructDecl *decl);
    points outside the allocation. */
 FreyaValue freya_value_struct_fused(
     const FreyaIrStructDecl *decl,
+    const FreyaIrEnumDecl *const *enums, size_t enum_count,
+    const FreyaValue *values, const uint8_t *operands,
+    uint16_t count);
+/* Builds a tuple from count stack values in order,
+   fusing wider-payload enum elements into the tail of
+   the tuple slab allocation - header, fields, tail -
+   the slab a retained tuple copy builds. Operands is
+   the BUILD_TUPLE_FUSED operand list after the count:
+   a u16 fused count (at most 16), then per fused
+   element a u16 stack position, a u16 enum index into
+   enums, and a u16 variant. The value at a fused
+   position is the enum payload itself; it moves into
+   the tail slot and the element receives the fused
+   enum. Every other value moves into its element
+   exactly as BUILD_TUPLE moves it. A descriptor
+   naming a position, enum, or variant out of range,
+   or a repeated position, is ignored and its value
+   moves as an ordinary element, so hostile bytecode
+   cannot build a fused enum that points outside the
+   allocation. */
+FreyaValue freya_value_tuple_fused(
+    const FreyaIrEnumDecl *const *enums, size_t enum_count,
+    const FreyaValue *values, const uint8_t *operands,
+    uint16_t count);
+/* Builds an enumeration whose payload is a tuple or
+   structure construction, from the count stack values
+   of that construction in source order, fusing the
+   payload slot into the payload field slab - header,
+   slot, fields, tail for a tuple; fields, slot, tail
+   for a structure - the slab a retained enumeration
+   copy builds. A NULL struct_decl is the tuple form:
+   values are the tuple elements in order and operands
+   is a u16 fused count (at most 16) and its triples,
+   exactly as freya_value_tuple_fused reads them, the
+   fused element payloads landing in the slab tail.
+   Otherwise values are structure field values in
+   source order and operands is count u16 destination
+   field indexes, then the fused count and triples,
+   exactly as freya_value_struct_fused reads them, the
+   fused field payloads landing in the tail past the
+   enumeration slot. Invalid descriptors are ignored
+   as in those constructors, and a field index out of
+   range drops its value as BUILD_STRUCT_FUSED drops
+   it, so hostile bytecode cannot build a fused enum
+   that points outside the allocation. */
+FreyaValue freya_value_enum_fused(
+    const FreyaIrEnumDecl *decl, size_t variant,
+    const FreyaIrStructDecl *struct_decl,
     const FreyaIrEnumDecl *const *enums, size_t enum_count,
     const FreyaValue *values, const uint8_t *operands,
     uint16_t count);

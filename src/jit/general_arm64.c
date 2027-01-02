@@ -4384,6 +4384,41 @@ FreyaJitCode *freya_jit_compile_general(
             }
             break;
         }
+        case FREYA_OPCODE_BUILD_TUPLE_FUSED:
+        case FREYA_OPCODE_BUILD_ENUM_FUSED: {
+            int tuple = opcode == FREYA_OPCODE_BUILD_TUPLE_FUSED;
+            uint16_t count = freya_jit_read_u16(
+                chunk, offset + (tuple ? 1 : 7));
+            if (inlined != NULL) {
+                /* The operand list pointer would name the
+                   transformed chunk, which is freed after
+                   compilation; the build helper reads it
+                   from the attributed original chunk
+                   instead. */
+                emit_helper_call(
+                    &gen, (uintptr_t)&freya_jit_op_build,
+                    tuple ? pack_op(opcode, count, 0, 0)
+                          : pack_op(
+                                opcode,
+                                freya_jit_read_u16(chunk,
+                                                   offset + 1),
+                                freya_jit_read_u16(chunk,
+                                                   offset + 3),
+                                0),
+                    offset, locals, depth);
+            } else {
+                emit_sp_call_struct(
+                    &gen,
+                    (uintptr_t)(tuple
+                                    ? &freya_jit_build_tuple_fused
+                                    : &freya_jit_build_enum_fused),
+                    (uintptr_t)program,
+                    (uintptr_t)(chunk->code + offset + 1),
+                    count);
+                emit_top_adjust(&gen, (long)count - 1);
+            }
+            break;
+        }
         case FREYA_OPCODE_STORE_PATH:
         case FREYA_OPCODE_STORE_PATH_RAW:
             if (!emit_store_path(&gen, chunk, offset, opcode,

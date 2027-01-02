@@ -1309,6 +1309,32 @@ void freya_vm_execute(FreyaVm *vm, size_t stop_frame_count) {
             freya_vm_op_build_tuple(
                 vm, freya_vm_read_u16(chunk, &frame->ip));
             break;
+        case FREYA_OPCODE_BUILD_TUPLE_FUSED: {
+            uint16_t count = freya_vm_read_u16(chunk, &frame->ip);
+            uint16_t fused =
+                freya_bytecode_read_u16(chunk, frame->ip);
+            freya_vm_op_build_tuple_fused(vm, chunk, frame->ip,
+                                          count);
+            frame->ip += 2 + (size_t)fused * 6;
+            break;
+        }
+        case FREYA_OPCODE_BUILD_ENUM_FUSED: {
+            uint16_t index = freya_vm_read_u16(chunk, &frame->ip);
+            uint16_t variant =
+                freya_vm_read_u16(chunk, &frame->ip);
+            uint16_t struct_index =
+                freya_bytecode_read_u16(chunk, frame->ip);
+            uint16_t count =
+                freya_bytecode_read_u16(chunk, frame->ip + 2);
+            size_t fields =
+                struct_index == 0xFFFFu ? 0 : (size_t)count * 2;
+            uint16_t fused = freya_bytecode_read_u16(
+                chunk, frame->ip + 4 + fields);
+            freya_vm_op_build_enum_fused(vm, chunk, frame->ip,
+                                         index, variant);
+            frame->ip += 6 + fields + (size_t)fused * 6;
+            break;
+        }
         case FREYA_OPCODE_INDEX_LOAD:
             freya_vm_op_index_load(vm, span);
             break;

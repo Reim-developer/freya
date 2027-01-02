@@ -24,6 +24,23 @@ arms, and must-use `Result` values. Function overloading
 is added. Each change is described in its entry below or
 in the superseded 0.2.0 section.
 
+- Tuple and enumeration construction fuse their payload
+  slots into the containing allocation: a tuple built
+  with wider-payload enumeration elements carries those
+  payloads in the tail of its slab allocation instead
+  of a private slot per element, and an enumeration
+  built directly over a tuple or structure construction
+  carries its payload slot in the payload field slab,
+  with wider-payload enumeration elements or fields of
+  that construction in the slab tail. Construction of
+  such a value is one allocation where the field
+  allocation and the payload slot were two. Values,
+  evaluation order, and ownership are unchanged: a
+  retained copy allocates its own storage, and a take
+  that moves an enumeration out of its element, field,
+  or payload materializes a private slot before it
+  escapes.
+
 - A closure or dynamic value read out of a `Maybe` or
   `Result` `map` or `and_then` result now splices at
   the call site: the candidate search carries the

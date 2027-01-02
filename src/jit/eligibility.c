@@ -281,6 +281,46 @@ typedef struct {
     int scalar_only;
 } Analyze;
 
+/* The fused descriptor list of a fused construction,
+   at the fused count operand: between one and sixteen
+   descriptors, each naming a stack position below
+   count, an enum, and a variant of it, with no
+   repeated position. The tuple form of BUILD_ENUM_FUSED
+   may carry an empty list, its payload slab alone
+   being the fusion; allow_empty admits that form. */
+static int fused_descriptors_ok(
+    const FreyaCompiledProgram *program,
+    const FreyaChunk *chunk, size_t offset, uint16_t count,
+    int allow_empty) {
+    uint16_t fused = freya_jit_read_u16(chunk, offset);
+    size_t i;
+    size_t j;
+    if (fused > 16 || fused > count ||
+        (fused == 0 && !allow_empty)) {
+        return 0;
+    }
+    for (i = 0; i < fused; i++) {
+        size_t at = offset + 2 + i * 6;
+        uint16_t position = freya_jit_read_u16(chunk, at);
+        uint16_t enum_index = freya_jit_read_u16(chunk, at + 2);
+        uint16_t variant = freya_jit_read_u16(chunk, at + 4);
+        if (position >= count ||
+            enum_index >= program->enum_count ||
+            variant >=
+                program->enums[enum_index]->variants.count) {
+            return 0;
+        }
+        for (j = 0; j < i; j++) {
+            if (freya_jit_read_u16(chunk,
+                                   offset + 2 + j * 6) ==
+                position) {
+                return 0; /* duplicate fused position */
+            }
+        }
+    }
+    return 1;
+}
+
 /* Validates operands and reports the stack effect: values consumed
    (minimum depth required) and the depth delta. Returns 0 when the
    instruction is ineligible. */
@@ -573,35 +613,65 @@ static int instruction_effect(const Analyze *analyze, size_t offset,
                 }
             }
         }
-        if (opcode == FREYA_OPCODE_BUILD_STRUCT_FUSED) {
-            uint16_t fused = freya_jit_read_u16(
-                chunk, offset + 5 + (size_t)count * 2);
-            if (fused == 0 || fused > 16 || fused > count) {
+        if (opcode == FREYA_OPCODE_BUILD_STRUCT_FUSED &&
+            !fused_descriptors_ok(
+                program, chunk,
+                offset + 5 + (size_t)count * 2, count, 0)) {
+            return 0;
+        }
+        need = count;
+        delta = 1 - (long)count;
+        break;
+    }
+    case FREYA_OPCODE_BUILD_TUPLE_FUSED: {
+        uint16_t count = freya_jit_read_u16(chunk, offset + 1);
+        if (!fused_descriptors_ok(program, chunk, offset + 3,
+                                  count, 0)) {
+            return 0;
+        }
+        need = count;
+        delta = 1 - (long)count;
+        break;
+    }
+    case FREYA_OPCODE_BUILD_ENUM_FUSED: {
+        uint16_t index = freya_jit_read_u16(chunk, offset + 1);
+        uint16_t variant = freya_jit_read_u16(chunk, offset + 3);
+        uint16_t struct_index =
+            freya_jit_read_u16(chunk, offset + 5);
+        uint16_t count = freya_jit_read_u16(chunk, offset + 7);
+        size_t fields = 0;
+        size_t i;
+        size_t j;
+        if (index >= program->enum_count ||
+            variant >= program->enums[index]->variants.count) {
+            return 0;
+        }
+        if (struct_index != 0xFFFFu) {
+            if (struct_index >= program->struct_count ||
+                count >
+                    program->structs[struct_index]->fields.count) {
                 return 0;
             }
-            for (i = 0; i < fused; i++) {
-                size_t at = offset + 7 + (size_t)count * 2 + i * 6;
-                uint16_t position =
-                    freya_jit_read_u16(chunk, at);
-                uint16_t enum_index =
-                    freya_jit_read_u16(chunk, at + 2);
-                uint16_t variant =
-                    freya_jit_read_u16(chunk, at + 4);
-                if (position >= count ||
-                    enum_index >= program->enum_count ||
-                    variant >=
-                        program->enums[enum_index]->variants.count) {
+            fields = (size_t)count * 2;
+            for (i = 0; i < count; i++) {
+                uint16_t field = freya_jit_read_u16(
+                    chunk, offset + 9 + i * 2);
+                if (field >=
+                    program->structs[struct_index]->fields.count) {
                     return 0;
                 }
                 for (j = 0; j < i; j++) {
                     if (freya_jit_read_u16(
-                            chunk,
-                            offset + 7 + (size_t)count * 2 + j * 6) ==
-                        position) {
-                        return 0; /* duplicate fused position */
+                            chunk, offset + 9 + j * 2) == field) {
+                        return 0; /* duplicate field */
                     }
                 }
             }
+        }
+        if (!fused_descriptors_ok(program, chunk,
+                                  offset + 9 + fields, count,
+                                  1)) {
+            return 0;
         }
         need = count;
         delta = 1 - (long)count;

@@ -831,6 +831,9 @@ static int dynamic_borrow_leaf(
         case FREYA_OPCODE_CONCAT:
         case FREYA_OPCODE_BUILD_ARRAY:
         case FREYA_OPCODE_BUILD_STRUCT:
+        case FREYA_OPCODE_BUILD_STRUCT_FUSED:
+        case FREYA_OPCODE_BUILD_TUPLE_FUSED:
+        case FREYA_OPCODE_BUILD_ENUM_FUSED:
         case FREYA_OPCODE_FIELD_LOAD:
         case FREYA_OPCODE_BIT_AND_INTEGER:
         case FREYA_OPCODE_BIT_OR_INTEGER:
