@@ -5,55 +5,21 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Last-use move elision for VALUE bindings, reference
-   pattern promotion elision, and the borrowed pattern
-   binding registration in compiler_borrow.c.
-
-   Promotion elision: a match whose scrutinee is a plain
-   local VALUE binding, whose every REFERENCE pattern
-   binding is only read inside call-free arms, and whose
-   scrutinee binding is never used again after the match
-   and was never aliased before it, binds the payload by
-   value instead of promoting its place to a reference
-   cell. Nothing can observe the difference: the binding
-   is never written through, captured, passed or returned
-   by reference, or compared by identity (each of those
-   marks a reference-context use or an assignment target
-   the arm scan rejects); no call, await, yield, defer,
-   select, or operator overload runs inside an arm, so no
-   other alias can mutate the place between the binding
-   and its reads, and the only assignments an arm may make
-   rebind plain value locals; and the scrutinee place
-   itself is dead after the match, so the sharing a
-   promotion would have created for later copies is never
-   observed. The scrutinee read then also moves when the
-   move proof below allows it, so a wider payload pays
-   neither the promotion cell nor a payload slot copy.
-   Every other shape keeps the promotion exactly as
-   before: the analysis is conservative in the same
-   direction everywhere.
-
-   Move elision:
-   The explicit binding mode is the proof obligation: a
-   value binding is not an alias, so its slot holds the
-   only name for the value unless a reference binding, a
-   mutable capture, or a deferred cleanup reaches the
-   place, each of which this analysis records as a
-   disqualifying use. When the last read of a structure,
-   tuple, or enumeration binding is proven, that read
-   moves the value with TAKE_LOCAL instead of copying it
-   with LOAD_LOCAL: no field array is allocated, no field
-   is retained, and the void left in the slot releases
-   for free at scope exit. A read inside a return moves
-   on that path alone, because the activation ends there;
-   any other read must sit at the same loop depth as the
-   declaration, so a binding declared outside a loop is
-   never moved by a read the loop repeats, while a
-   binding declared inside the loop body is stored fresh
-   on every trip before its last read. The analysis is
-   conservative in the same direction everywhere: an
-   unrecognized shape records a plain use, and the
-   copying load is always correct. */
+/* Last-use move elision for VALUE bindings, reference pattern
+   promotion elision, and borrowed pattern binding registration
+   (compiler_borrow.c). Promotion elision: a match on a plain local
+   VALUE scrutinee whose REFERENCE pattern bindings are only read in
+   call-free arms, with the scrutinee never used after the match or
+   aliased before it, binds payloads by value instead of promoting
+   places to reference cells; any write-through, capture, reference
+   pass or return, identity test, or call-like operation in an arm
+   keeps the promotion. Move elision: a proven last read of a
+   structure, tuple, or enumeration binding moves with TAKE_LOCAL
+   instead of copying with LOAD_LOCAL, unless a reference binding,
+   mutable capture, or deferred cleanup reaches the place. A return
+   read moves on that path; other reads must be at the declaration loop
+   depth. Unrecognized shapes record a plain use; the copying load is
+   always correct. */
 
 static int compare_pointers(const void *left,
                             const void *right) {

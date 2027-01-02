@@ -1,36 +1,16 @@
 #include "checker/internal.h"
 
-/* Explicit constructor initialization.
- *
- * A constructor parameter whose name matches a field assigns
- * nothing by itself, and a field without a matching parameter
- * takes no zero value. Every field is initialized by exactly
- * one of these explicit forms:
- *
- * - a field initializer, evaluated fresh for every
- *   construction in field declaration order before the
- *   constructor body runs;
- * - a direct BIND to SELF.field in the constructor body, on
- *   every path that falls through to the end of the body.
- *
- * Assignment through a property, an alias, a nested field, or
- * a method call does not initialize a field. Reading SELF
- * requires every field to be definitely initialized; reading
- * SELF.field requires that field. An immutable field is
- * initialized once: a field initializer is that initialization,
- * and a direct BIND to an immutable field that may already be
- * initialized is an error, as is initializing an immutable
- * field inside a loop, where the BIND would run again on the
- * next iteration. A mutable field may be reassigned freely
- * once initialized, and its initializing BIND may be repeated
- * on later paths.
- *
- * Field initializers are checked once, in the declaring
- * module and type-parameter scope. SELF and constructor
- * parameters are not in scope in an initializer, and neither
- * is any other field: an initializer may reference constants,
- * functions, and imports of the declaring module only.
- */
+/* Explicit constructor initialization. A field is initialized only by
+   a field initializer (evaluated fresh per construction, in
+   declaration order, before the body) or by a direct BIND to
+   SELF.field on every fall-through path; a matching parameter name
+   assigns nothing and no field takes a zero value. Assignment through
+   a property, alias, nested field, or method call does not initialize.
+   Reading SELF requires all fields definitely initialized; reading
+   SELF.field requires that field. An immutable field is initialized
+   once: a possibly-initialized BIND, or a BIND in a loop, is an error.
+   Field initializers are checked in the declaring module and type-
+   parameter scope, without SELF, parameters, or other fields in scope. */
 
 static const FreyaStructField *constructor_field(
     const FreyaCheckerConstructor *state, size_t index) {

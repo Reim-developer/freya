@@ -1,25 +1,16 @@
 #include "checker/internal.h"
 
-/* Reference binding checking: place capability, identity
-   equality operands, receiver modes, and assignment rebind
-   analysis.
- *
- * A reference is a binding property, not a type. The checker
- * marks an expression is_reference_context when it must compile
- * to the place cell instead of a copy: a reference initializer,
- * an argument to a reference parameter, a reference return, a
- * reference field initializer, a mutable reference rebind, both
- * identity-equality operands, a match scrutinee or destructuring
- * initializer with a reference binding, and a receiver through a
- * reference field or reference self.
- *
- * Place capability: a mutable or reference root grants it, and
- * traversing a non-final reference field grants it for deeper
- * steps because traversal enters the shared cell. A final
- * reference field may be aliased or mutated through even from an
- * immutable root, because its cell already exists; rebinding it
- * replaces the slot in the containing value and still needs
- * container capability. */
+/* Reference binding checking: place capability, identity-equality
+   operands, receiver modes, and assignment rebind analysis. A
+   reference is a binding property, not a type; expressions that must
+   compile to the place cell are marked is_reference_context (reference
+   initializer, argument, return, and field initializer; mutable
+   reference rebind; identity operands; reference match bindings;
+   receivers through reference fields or self). A mutable or reference
+   root grants place capability, as does traversing a non-final
+   reference field. A final reference field may be aliased or mutated
+   through from an immutable root; rebinding it still needs container
+   capability. */
 
 int freya_checker_reference_kind_allowed(FreyaChecker *checker,
                                          const FreyaType *type,

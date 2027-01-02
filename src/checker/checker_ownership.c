@@ -1,46 +1,22 @@
 #include "checker/ownership_internal.h"
 
-/* Explicit async task ownership: a Task or TaskGroup is
-   consumed exactly once on every path, wherever it is
-   stored. This pass runs after a function or lambda body is
-   type-checked, over the typed AST: callee_function carries
-   parameter modes, so a value argument transfers and a
-   reference argument borrows. is_done and cancel borrow;
-   AWAIT, detach_task, detach_group, and group join consume.
-
-   Places: storing a task or group into a local array, map,
-   set, tuple, enum payload, or struct field transfers the
-   obligation to that place. The root binding carries the
-   count of live obligations stored under it, each named
-   place (holder.task, tasks AT 0, by_name AT "a") carries
-   its own state, and scope exit, overwrite, clear, and
-   removal without consuming every stored task are E1604
-   naming the place. Reading an element or field into a
-   binding, awaiting it, or detaching it transfers the
-   obligation out of the place exactly once; transferring
-   the whole container or struct (return, value parameter,
-   field or element store, binding) transfers every
-   obligation under it. A reference alias names the same
-   place as its owner: consuming through either name marks
-   the place consumed, borrowing through either is fine,
-   and spawning into a group after it was joined, detached,
-   or transferred is a static error through any name.
-
-   DEFER: a cleanup that awaits, detaches, or joins counts
-   as the one consumption, deferred to scope exit. Borrowing
-   in the body before exit is fine; a second consumption
-   anywhere, and a cleanup capturing an already consumed
-   task, are errors. A borrow-only cleanup consumes nothing.
-
-   What cannot be tracked is rejected plainly, never left
-   silent: storing into a SHARED container, through a
-   reference parameter or capture, into SELF outside a
-   constructor, or under a dynamic map key; consuming
-   through a reference parameter or capture, a dynamic
-   index, a map get, a clone or share, or a reference
-   result; and mutating a holder inside DEFER. The
-   block_on_task runtime boundary remains the backstop for
-   a pending owned task that reaches it any other way. */
+/* Explicit async task ownership: a Task or TaskGroup is consumed
+   exactly once on every path, wherever stored. This pass runs on the
+   typed AST after body checking; value arguments transfer, reference
+   arguments borrow. is_done and cancel borrow; AWAIT, detach_task,
+   detach_group, and group join consume. Storing into a local
+   container, tuple, enum payload, or struct field transfers the
+   obligation to that place; scope exit, overwrite, clear, or removal
+   with live obligations is E1604 naming the place. Reading out,
+   awaiting, or detaching transfers it out once; transferring the whole
+   holder transfers every obligation under it. A reference alias names
+   the same place. A DEFER cleanup that awaits, detaches, or joins is
+   the one consumption, at scope exit. Untrackable shapes are rejected:
+   stores into SHARED containers, through reference parameters or
+   captures, into SELF outside a constructor, or under a dynamic key;
+   consumption through those, a dynamic index, a map get, a clone or
+   share, or a reference result; and mutating a holder inside DEFER.
+   block_on_task is the runtime backstop. */
 
 void own_diag(Own *own, FreyaSpan span, const char *format, ...) {
     char message[384];

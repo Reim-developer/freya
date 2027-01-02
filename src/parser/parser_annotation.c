@@ -4,28 +4,13 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Annotations and custom annotation declarations.
- *
- *   ANNOTATIONS
- *       deprecated::warning(since = "0.2.0", reason = "use g",
- *                           replacement = "g")
- *       AND must_use()
- *   END
- *   PRIVATE FUNCTION f() RETURNS IMMUTABLE VALUE integer: ... END
- *
- *   PUBLIC ANNOTATION Route(target = ARRAY FUNCTION, METHOD END,
- *                           retention = runtime, repeatable = TRUE):
- *       path: string
- *       priority: integer = 0
- *   END
- *
- * One entry per line; every entry after the first is led by
- * AND, and the argument parentheses are always written.
- * Arguments are constants only; anything else is a syntax
- * error here, never evaluated. Parsed annotations wait in
- * parser->pending_annotations and the next declaration takes
- * them; a declaration kind that cannot carry annotations
- * leaves them pending and the caller diagnoses that. */
+/* Annotations and custom annotation declarations. One entry per line;
+   entries after the first are led by AND, and argument parentheses are
+   always written. Arguments are constants only; anything else is a
+   syntax error, never evaluated. Parsed annotations wait in
+   parser->pending_annotations for the next declaration; a declaration
+   kind that cannot carry annotations leaves them pending for the
+   caller to diagnose. */
 
 /* freya_parser_error_ex with printf formatting. */
 static void annotation_error(Parser *parser, FreyaSpan span,

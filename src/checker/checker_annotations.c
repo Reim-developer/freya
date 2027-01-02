@@ -1,28 +1,14 @@
 #include "checker/internal.h"
 
-/* Annotation validation and use-site diagnostics.
- *
- * Builtins are enforceable or they do not exist:
- *   deprecated::warning(since, reason, replacement)
- *       a W2002 warning at every use site
- *   must_use() or must_use(reason)
- *       a W2003 warning when a call result is discarded
- *   inline() / noinline()
- *       hints the JIT inliner and the emitter honor
- *   REPRESENTATION(C | PACKED | TRANSPARENT)
- *       the declared memory layout of a structure; the
- *       checker requires it on every structure crossing a
- *       FOREIGN boundary and the FFI marshals by it
- * Reserved names (pure, thread_safe, stable, experimental)
- * are diagnosed, never silently accepted: the checker cannot
- * verify purity or thread safety today, and stability is
- * semver's job, so accepting them would be explicit-looking
- * decoration with no enforcement behind it.
- *
- * Custom annotations carry explicit targets, retention, and
- * repeatability from their declaration; misapplication,
- * unknown names, wrong argument names, wrong constant kinds,
- * and missing required arguments are all E2001 errors. */
+/* Annotation validation and use-site diagnostics. Builtins:
+   deprecated::warning (W2002 at use sites), must_use (W2003 on a
+   discarded result), inline/noinline (JIT hints), and REPRESENTATION(C
+   | PACKED | TRANSPARENT) (required on structures crossing a FOREIGN
+   boundary; the FFI marshals by it). Reserved names pure, thread_safe,
+   stable, and experimental are diagnosed, not accepted. Custom
+   annotations carry declared targets, retention, and repeatability;
+   misapplication, unknown names, wrong argument names or constant
+   kinds, and missing required arguments are E2001. */
 
 static const char *const BUILTIN_NAMES[] = {
     "deprecated", "must_use", "inline", "noinline",
