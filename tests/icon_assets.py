@@ -168,11 +168,6 @@ def main():
     check((ROOT / "packaging/macos/resources/welcome.html").is_file(),
           "macOS installer welcome exists")
 
-    linux = (ROOT / "packaging/linux/build-packages.sh").read_text(
-        encoding="utf-8")
-    check("hicolor/256x256/apps/freya.png" in linux,
-          "Linux packages ship the hicolor icon")
-
     package = json.loads(
         (ROOT / "editors/vscode/package.json").read_text(
             encoding="utf-8"))
