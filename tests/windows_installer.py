@@ -7,8 +7,10 @@ This test pins the authoring those behaviors depend on, so a
 regression to a scope-less, UI-less, or PATH-less package
 fails on every platform: dual scope with a per-user default,
 the stock scope and folder dialogs, the custom PATH options
-dialog, per-scope PATH components, the license page, and
-the both-scope smoke script cases.
+dialog, per-scope PATH components, and the license page.
+The smoke script itself is the behavioral check and runs
+on Windows; grepping it for case names would prove only
+that the words remain, so this suite does not.
 """
 
 import sys
@@ -47,7 +49,6 @@ def main():
 
     tree = ET.parse(WXS)
     root = tree.getroot()
-    text = WXS.read_text(encoding="utf-8")
 
     package = root.find(".//w:Package", NS)
     check(package is not None, "Package element present")
@@ -180,14 +181,24 @@ def main():
             directory = candidate
     check(directory is not None and directory.get("Name") == "Freya",
           "INSTALLFOLDER directory named Freya")
-    check("ProgramFiles64Folder" in text,
+    standard = None
+    for candidate in find_all(root, ".//w:StandardDirectory"):
+        if candidate.get("Id") == "ProgramFiles64Folder":
+            standard = candidate
+    check(standard is not None and
+          standard.find("w:Directory[@Id='INSTALLFOLDER']", NS)
+          is not None,
           "INSTALLFOLDER rooted at ProgramFiles64Folder "
           "(redirected to LocalAppData Programs per-user)")
 
-    check("FreyaRuntimeDll" in components,
-          "libfreya.dll component present")
-    check("libfreya.dll" in text,
-          "MSI bundles libfreya.dll beside freya.exe")
+    runtime = components.get("FreyaRuntimeDll")
+    check(runtime is not None, "libfreya.dll component present")
+    if runtime is not None:
+        runtime_file = runtime.find("w:File", NS)
+        check(runtime_file is not None and
+              runtime_file.get("Source", "").endswith(
+                  r"bin\libfreya.dll"),
+              "MSI bundles libfreya.dll beside freya.exe")
 
     lsp_component = components.get("FreyaLspExe")
     check(lsp_component is not None,
@@ -202,41 +213,8 @@ def main():
                     for ref in find_all(root, ".//w:ComponentRef")}
     check("FreyaLspExe" in feature_refs,
           "main feature references the freya-lsp.exe component")
-
-    smoke = SMOKE.read_text(encoding="utf-8")
-    for needle, message in (
-            ("WixToolset.UI.wixext/5.0.2",
-             "smoke script pins the UI extension"),
-            ("-ext WixToolset.UI.wixext",
-             "smoke script builds with the UI extension"),
-            ("per-user-custom-path-off", "smoke covers per-user custom"),
-            ("per-user-default-path-on", "smoke covers per-user default"),
-            ("all-users-custom-path-on", "smoke covers all-users custom"),
-            ("all-users-default-path-off",
-             "smoke covers all-users default"),
-            ("FREYA_ADDTOPATH=0", "smoke covers PATH off"),
-            ("FREYA_ADDTOPATH=1", "smoke covers PATH on"),
-            ("MSIINSTALLPERUSER=1", "smoke covers explicit per-user"),
-            ("ALLUSERS=1", "smoke covers explicit all-users"),
-            ("--version", "smoke runs freya --version"),
-            ("hello", "smoke runs the hello example"),
-            ("FROM std IMPORT strings", "smoke runs a std import"),
-            ("FREYA_STD", "smoke controls FREYA_STD"),
-            ("'unset'", "smoke covers FREYA_STD unset"),
-            ("'empty'", "smoke covers FREYA_STD empty"),
-            ("'new', 'app'", "smoke scaffolds a project"),
-            ("'build'", "smoke builds the scaffolded project"),
-            ("libfreya.dll",
-             "smoke asserts the bundled DLL"),
-            ("freya-lsp.exe",
-             "smoke asserts the installed language server"),
-            ("RollbackDisabled",
-             "smoke asserts rollback is disabled in the "
-             "msiexec log"),
-            ("Config.Msi",
-             "smoke asserts no Config.Msi rollback path "
-             "appears in the msiexec log")):
-        check(needle in smoke, message)
+    check("FreyaRuntimeDll" in feature_refs,
+          "main feature references the libfreya.dll component")
 
     if failures:
         print(f"\n{len(failures)} windows installer check(s) failed")
