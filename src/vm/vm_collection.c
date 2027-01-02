@@ -1225,12 +1225,29 @@ static size_t spine_source_index(SpineCopyKind kind,
    the slab, every range or nested-enumeration field
    fusing its payload slot into the slab tail instead
    of retaining behind a private slot per element.
-   The slab is new storage, never the source slab, so
+   A tuple field that is a structure of one
+   declaration in every element - the value of an
+   entries snapshot above all - lands on a second
+   fresh slab of its own instead of a private field
+   allocation per element: three heap objects
+   however many elements the copy holds, the
+   descriptors strided into the tuple fields, the
+   structure fields copied and retained element by
+   element at the field's own turn so the retain
+   order is unchanged, every range or
+   nested-enumeration structure field fusing into
+   the second slab tail. Both slabs are new
+   storage, never the source slabs, so
    a place write through the copy's fields lands in
    the copy alone and the source elements keep their
-   fields, exactly as the private copies kept them. A
-   mixed array, and a count past the slab distance
-   bound, keeps the bulk item copy. An array
+   fields, exactly as the private copies kept them,
+   and a tuple moved out by pop or remove keeps
+   both slabs alive through its own release, the
+   last sibling pooling each. A mixed array, a
+   single element, a zero-field structure, and a
+   count past either slab distance bound keep the
+   bulk item copy, and a second structure field
+   keeps its private retain. An array
    whose first copied element is an enumeration
    carries a fused tail of its own instead: at most
    sixteen range or nested-enumeration elements in
@@ -1308,7 +1325,89 @@ static FreyaValue array_spine_copy_mapped(
                 FreyaValue *slab_fields = NULL;
                 FreyaValue *slab_tail = NULL;
                 size_t tail = 0;
+                size_t struct_at = fields;
+                const FreyaIrStructDecl *struct_decl =
+                    NULL;
+                size_t struct_count = 0;
+                size_t struct_tail = 0;
                 FreyaValue clone;
+                if (head.kind == FREYA_TYPE_TUPLE &&
+                    copied >= 2 && fields > 0) {
+                    /* The nested structure slab prescan:
+                       the first tuple field that is a
+                       structure of one declaration in
+                       every copied element names the
+                       second slab, and its tail counts
+                       the range and nested-enumeration
+                       fields across every structure. A
+                       field that mixes declarations or
+                       kinds is skipped for a later
+                       field, never slabbed in part. */
+                    size_t first_position =
+                        kind == SPINE_INSERT && at == 0
+                            ? 1
+                            : 0;
+                    const FreyaValue *first_fields =
+                        backing->array
+                            ->items[spine_source_index(
+                                kind, source_length, at,
+                                first_position)]
+                            .tuple_fields;
+                    size_t j;
+                    for (j = 0; j < fields; j++) {
+                        const FreyaIrStructDecl *decl;
+                        size_t count;
+                        size_t nested_tail = 0;
+                        int nested_uniform = 1;
+                        if (first_fields[j].kind !=
+                            FREYA_TYPE_STRUCT) {
+                            continue;
+                        }
+                        decl = first_fields[j].struct_decl;
+                        count = decl->fields.count;
+                        if (count == 0 ||
+                            copied >
+                                (size_t)INT32_MAX / count) {
+                            continue;
+                        }
+                        for (i = 0; i < copied; i++) {
+                            size_t position =
+                                kind == SPINE_INSERT &&
+                                        i >= at
+                                    ? i + 1
+                                    : i;
+                            const FreyaValue *field =
+                                &backing->array
+                                     ->items[spine_source_index(
+                                         kind,
+                                         source_length,
+                                         at, position)]
+                                     .tuple_fields[j];
+                            size_t k;
+                            if (field->kind !=
+                                    FREYA_TYPE_STRUCT ||
+                                field->struct_decl !=
+                                    decl) {
+                                nested_uniform = 0;
+                                break;
+                            }
+                            for (k = 0; k < count; k++) {
+                                if (freya_value_enum_tail_candidate(
+                                        &field->struct_fields
+                                             [k])) {
+                                    nested_tail++;
+                                }
+                            }
+                        }
+                        if (nested_uniform) {
+                            struct_at = j;
+                            struct_decl = decl;
+                            struct_count = count;
+                            struct_tail = nested_tail;
+                            break;
+                        }
+                    }
+                }
                 for (i = 0; i < copied; i++) {
                     size_t position =
                         kind == SPINE_INSERT && i >= at
@@ -1358,9 +1457,81 @@ static FreyaValue array_spine_copy_mapped(
                                 : item.struct_fields,
                             fields * sizeof *slab_fields);
                     }
-                    retain_slots_with_tail(
-                        slab_fields, copied * fields,
-                        slab_tail, tail, 0);
+                    if (struct_decl != NULL) {
+                        FreyaValue *nested_fields = NULL;
+                        FreyaValue *nested_tail = NULL;
+                        size_t fused = 0;
+                        size_t nested_fused = 0;
+                        /* The descriptors overwrite the
+                           copied structure slots; the
+                           source fields copy across
+                           element by element below, read
+                           from the source tuple each
+                           time so no source field
+                           pointer is read after its
+                           descriptor lands, and retain
+                           at the field's own turn
+                           between the tuple fields
+                           before and after it, so the
+                           retain order is the bulk
+                           order. A structure field is
+                           never a tuple tail candidate,
+                           so the tuple tail holds the
+                           other fields' payloads
+                           alone. */
+                        freya_value_struct_slab(
+                            struct_decl, copied,
+                            struct_tail,
+                            slab_fields + struct_at,
+                            fields, &nested_fields,
+                            &nested_tail);
+                        for (i = 0; i < copied; i++) {
+                            size_t position =
+                                kind == SPINE_INSERT &&
+                                        i >= at
+                                    ? i + 1
+                                    : i;
+                            FreyaValue item =
+                                backing->array->items[
+                                    spine_source_index(
+                                        kind,
+                                        source_length, at,
+                                        position)];
+                            memcpy(
+                                nested_fields +
+                                    i * struct_count,
+                                item.tuple_fields[struct_at]
+                                    .struct_fields,
+                                struct_count *
+                                    sizeof *nested_fields);
+                            fused =
+                                retain_slots_with_tail(
+                                    slab_fields +
+                                        i * fields,
+                                    struct_at, slab_tail,
+                                    tail, fused);
+                            nested_fused =
+                                retain_slots_with_tail(
+                                    nested_fields +
+                                        i * struct_count,
+                                    struct_count,
+                                    nested_tail,
+                                    struct_tail,
+                                    nested_fused);
+                            fused =
+                                retain_slots_with_tail(
+                                    slab_fields +
+                                        i * fields +
+                                        struct_at + 1,
+                                    fields - struct_at - 1,
+                                    slab_tail, tail,
+                                    fused);
+                        }
+                    } else {
+                        retain_slots_with_tail(
+                            slab_fields, copied * fields,
+                            slab_tail, tail, 0);
+                    }
                 }
                 clone.array->length = length;
                 if (kind == SPINE_INSERT) {
