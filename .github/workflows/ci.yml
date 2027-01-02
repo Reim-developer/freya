@@ -12,11 +12,6 @@ concurrency:
 permissions:
   contents: read
 
-# Platform tiers are documented in CONTRIBUTING.md ("Supported
-# platforms"). Tier 1 builds and tests natively across the
-# compiler matrix; tier 2 cross-compiles with the zig toolchains
-# and tests under qemu user emulation; sanitizer, coverage, and
-# documentation jobs run alongside.
 
 jobs:
   tier1:
