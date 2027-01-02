@@ -103,11 +103,23 @@
    receiver contributes both, present first so absent
    fillings cannot crowd the value a later value_or
    selects out of the guards. The callback parameter
-   is filled by the receiver payload where a literal
-   or named callback stands immediately before the
-   core method, so a callback returning its parameter,
-   or a Some or Success wrapping it, names the payload
-   candidate instead of guard-missing every call.
+   is filled by the receiver payload at every map or
+   and_then site: a literal or named callback standing
+   immediately before the core method names its
+   function in the filling-site index, and a callback
+   reached through a variable, a factory, a parameter,
+   or a container read is named by resolving the
+   callback operand while the caller is scanned, so a
+   callback returning its parameter, or a Some or
+   Success wrapping it, names the payload candidate
+   instead of guard-missing every call however the
+   callback itself was obtained. A site whose callback
+   the bytecode does not name is indexed as a wildcard
+   filling site, and a parameter search scans a
+   bounded number of wildcard callers, verifying
+   against the callback each site actually names, so
+   a caller past the bound or a callback no filling
+   named keeps the exact guard miss it had.
    Place descriptors compare recursively, so two
    constructions of the same outer
    value coalesce into one frequent filling instead of
@@ -174,6 +186,17 @@ typedef struct {
    wins, and a chain of resolutions cannot inflate a
    weight without bound. */
 #define FREYA_JIT_PROVENANCE_MAX_WEIGHT 255
+/* Wildcard map or and_then callers one parameter search
+   scans: a callback the bytecode does not name - one
+   reached through a variable, a factory, a parameter,
+   or a container read - can fill the searched
+   parameter only when the scan resolves the callback
+   operand to the searched function, so the search
+   scans callers it cannot rule out first. The bound
+   keeps that at a compile-time profile instead of a
+   program scan per parameter slot; a caller past it
+   names no candidate and guard-misses exactly. */
+#define FREYA_JIT_PROVENANCE_MAX_CALLBACK_CALLERS 64
 
 typedef struct {
     ProvEntry *elems;
@@ -210,10 +233,14 @@ typedef struct {
    MAKE_DYNAMIC in caller whose vtable names target
    when capture is two, filling the trait method's
    self slot with the concrete value, or a Maybe or
-   Result map or and_then in caller whose literal or
-   named callback is target when capture is three,
-   filling the callback parameter with the receiver
-   payload. */
+   Result map or and_then in caller when capture is
+   three, filling the callback parameter with the
+   receiver payload: target is the literal or named
+   callback the bytecode names at the site, or -1
+   when the callback arrives through a variable, a
+   factory, a parameter, or a container read and only
+   resolving the callback operand while scanning the
+   caller can name it. */
 typedef struct {
     int32_t target;
     int32_t caller;
@@ -1622,14 +1649,19 @@ static int prov_fill_site_add(Provenance *provenance,
 /* Builds the filling-site index: every direct or method
    call, MAKE_CLOSURE, and MAKE_DYNAMIC vtable entry in
    the program, in program order, plus every Maybe or
-   Result map or and_then whose callback a MAKE_CLOSURE
-   immediately before it names - a literal or named
-   callback, the only callback the bytecode names at
-   the site. Decoded, not analyzed, so a slot search
-   only analyzes functions that can actually fill the
-   slot. An upcast names source slots and an iterator
-   build names an enumeration, never a trait method,
-   so neither fills a self slot. */
+   Result map or and_then. A MAKE_CLOSURE immediately
+   before the core method names a literal or named
+   callback as the site target; any other callback -
+   a variable, a factory result, a parameter, a
+   container read - is a wildcard site with target
+   -1, which a parameter search scans and verifies
+   against the callback the site actually names.
+   Decoded, not analyzed, so a slot search only
+   analyzes functions that can actually fill the
+   slot, apart from the bounded wildcard callers. An
+   upcast names source slots and an iterator build
+   names an enumeration, never a trait method, so
+   neither fills a self slot. */
 static void provenance_fill_index(Provenance *provenance) {
     size_t i;
     if (provenance->fill_indexed) {
@@ -1650,7 +1682,7 @@ static void provenance_fill_index(Provenance *provenance) {
                 break;
             }
             if (opcode == FREYA_OPCODE_CALL_CORE_METHOD &&
-                prev_closure >= 0 && ip + 3 <= chunk->count) {
+                ip + 3 <= chunk->count) {
                 uint16_t method =
                     freya_jit_read_u16(chunk, ip + 1);
                 if ((method == FREYA_CORE_OPTION_MAP ||
@@ -1839,13 +1871,33 @@ static ProvSet provenance_slot_set(Provenance *provenance,
             provenance_fill_index(provenance);
             {
                 int32_t last_caller = -1;
+                size_t wildcard_callers = 0;
+                /* A map or and_then callback takes one
+                   argument, so a wildcard site can fill
+                   only the first parameter of a one
+                   argument function; every other slot
+                   search skips wildcard callers without
+                   scanning them. */
+                int wildcard =
+                    !collect.capture && collect.slot == 0 &&
+                    collect.function >= 0 &&
+                    (size_t)collect.function <
+                        provenance->program->function_count &&
+                    provenance->program
+                            ->functions[collect.function]
+                            .arity == 1;
                 for (i = 0; i < provenance->fill_count &&
                             collect.count <
                                 FREYA_JIT_PROVENANCE_MAX_FILLINGS;
                      i++) {
                     ProvFillSite *site =
                         &provenance->fill_sites[i];
-                    if (site->target != collect.function ||
+                    int named_site =
+                        site->target == collect.function;
+                    int wildcard_site =
+                        site->target < 0 && site->capture == 3 &&
+                        wildcard;
+                    if ((!named_site && !wildcard_site) ||
                         site->caller == last_caller ||
                         !(site->capture == collect.capture ||
                           ((site->capture == 2 ||
@@ -1853,6 +1905,14 @@ static ProvSet provenance_slot_set(Provenance *provenance,
                            !collect.capture &&
                            collect.slot == 0))) {
                         continue;
+                    }
+                    if (!named_site &&
+                        wildcard_callers >=
+                            FREYA_JIT_PROVENANCE_MAX_CALLBACK_CALLERS) {
+                        continue;
+                    }
+                    if (!named_site) {
+                        wildcard_callers++;
                     }
                     last_caller = site->caller;
                     provenance_scan_function(
